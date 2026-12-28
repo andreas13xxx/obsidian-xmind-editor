@@ -3,6 +3,7 @@ import type { App, MarkdownPostProcessorContext } from 'obsidian';
 import { t } from '../i18n';
 import { DEFAULT_LAYOUT_OPTIONS, createSheetRenderer, layoutSheetWithWarnings, readWorkbook } from './deps';
 import type { Sheet, SheetRendererEx, Workbook } from './deps';
+import { loadWebFonts, missingWebFonts, usedFamilies } from './fonts';
 import { EXTENSION, PLUGIN_ID, errorMessage, isDarkTheme } from './host';
 import type { MapWeaverContext } from './host';
 
@@ -157,6 +158,14 @@ export class XmindEmbed extends Component {
     renderer.prepare(wb, sheet, { resolveResource, dark });
     const { result } = layoutSheetWithWarnings(sheet, { ...DEFAULT_LAYOUT_OPTIONS, measure: renderer.measure });
     renderer.render(svg, wb, sheet, result, { resolveResource, readOnly: true, dark });
+    if (this.ctx.settings.loadWebFonts) {
+      const families = usedFamilies(svg);
+      if (missingWebFonts(families).length) {
+        void loadWebFonts(families, el.ownerDocument).then((loaded) => {
+          if (loaded && this.renderer === renderer) void this.loadFile();
+        });
+      }
+    }
     const b = result.bounds;
     const pad = 20;
     svg.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${Math.max(1, b.width + pad * 2)} ${Math.max(1, b.height + pad * 2)}`);

@@ -47,6 +47,10 @@ Needs Obsidian 1.6.0 or newer.
 - Open the sidebar with the button at the bottom right to change the look.
 - Pick a theme in the sidebar. Maps from XMind keep their own theme until you change it.
 
+## Network use
+
+The plugin works offline. One optional setting, **Load missing fonts online** (off by default), fetches open fonts such as Arvo or Montserrat from Google Fonts (`fonts.googleapis.com`) when a map uses them. No map content is sent.
+
 ## Limits
 
 - The look matches XMind closely, but not pixel by pixel. Fonts that XMind ships (for example NeverMind, Arvo, Avenir and Montserrat) are not included, so text can wrap a little differently.

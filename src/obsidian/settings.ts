@@ -13,6 +13,8 @@ export interface MapWeaverSettings {
   brainstormMinutes: number;
   /** Embed height in px when the embed gives none. */
   embedHeight: number;
+  /** Load known open fonts (Arvo, Montserrat, …) from Google Fonts when a map uses them. Off by default. */
+  loadWebFonts: boolean;
   /** commandId -> hotkeys, overrides DEFAULT_KEYMAP for the in-view keyboard handler. */
   keymapOverrides: Record<string, string[]>;
   /** Set when another plugin owned the .xmind extension and was replaced. */
@@ -26,6 +28,7 @@ export const DEFAULT_SETTINGS: Readonly<MapWeaverSettings> = {
   defaultStructure: 'org.xmind.ui.map.unbalanced',
   brainstormMinutes: 5,
   embedHeight: 400,
+  loadWebFonts: false,
   keymapOverrides: {},
   extensionConflict: null,
 };
@@ -57,6 +60,7 @@ export function normalizeSettings(raw: unknown): MapWeaverSettings {
     defaultStructure: typeof r.defaultStructure === 'string' && r.defaultStructure ? r.defaultStructure : DEFAULT_SETTINGS.defaultStructure,
     brainstormMinutes: num(r.brainstormMinutes, DEFAULT_SETTINGS.brainstormMinutes, 1, 180),
     embedHeight: num(r.embedHeight, DEFAULT_SETTINGS.embedHeight, 100, 2000),
+    loadWebFonts: bool(r.loadWebFonts, DEFAULT_SETTINGS.loadWebFonts),
     keymapOverrides: overrides,
     extensionConflict: c && typeof c.plugin === 'string' && typeof c.viewType === 'string' ? { plugin: c.plugin, viewType: c.viewType } : null,
   };

@@ -65,6 +65,7 @@ import { exportSheet } from './export';
 import type { ExportKind } from './export';
 import { EXTENSION, VIEW_TYPE, bytesEqual, errorMessage, isDarkTheme, toArrayBuffer } from './host';
 import type { MapWeaverContext } from './host';
+import { loadWebFonts, missingWebFonts, usedFamilies } from './fonts';
 import { SaveController } from './save-controller';
 import type { ConflictChoice } from './save-controller';
 import { Viewport } from './viewport';
@@ -415,10 +416,21 @@ export class MindMapView extends FileView {
       this.applyViewport();
       this.paintSelection();
       this.renderSidebarNow();
+      this.loadFontsThenRelayout(svg);
     } catch (e) {
       console.error('[map-weaver] render failed', e);
       this.renderFailed(e);
     }
+  }
+
+  /** Fetches known web fonts the map uses (if the user allowed it) and lays out again once they arrived. */
+  private loadFontsThenRelayout(svg: SVGSVGElement): void {
+    if (!this.ctx.settings.loadWebFonts) return;
+    const families = usedFamilies(svg);
+    if (!missingWebFonts(families).length) return;
+    void loadWebFonts(families).then((loaded) => {
+      if (loaded && this.svg === svg) this.relayout();
+    });
   }
 
   private renderFailed(e: unknown): void {
