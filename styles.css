@@ -68,8 +68,8 @@
 }
 
 /* Theme-coloured strokes (see paint() in render/svg.ts); the hover and selection rules below come later and win. */
-.mw-root [style*='--mw-stroke'],
-.mw-embed [style*='--mw-stroke'] {
+:is(.mw-root, .mw-embed, .mw-svg) [style*='--mw-stroke'],
+.mw-svg[style*='--mw-stroke'] {
   stroke: var(--mw-stroke);
 }
 

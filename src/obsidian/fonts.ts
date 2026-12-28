@@ -64,8 +64,8 @@ export async function loadWebFonts(families: string[], doc: Document = activeDoc
   const todo = missingWebFonts(families);
   if (!todo.length) return false;
   const fonts = doc.fonts as FontFaceSet | undefined;
-  for (const f of todo) requested.add(f);
   if (!fonts) return false;
+  for (const f of todo) requested.add(f);
   const results = await Promise.all(
     todo.map(async (f) => {
       try {
@@ -76,8 +76,13 @@ export async function loadWebFonts(families: string[], doc: Document = activeDoc
           fonts.add(face);
         }
         const name = WEB_FONTS[f]!.split(':')[0]!.replace(/\+/g, ' ');
-        return faces.length > 0 && (await fonts.load(`16px "${name}"`)).length > 0;
+        // every weight of the family, so bold text is measured with the real face too
+        const weights = [...new Set(faces.map((r) => r.weight))];
+        const loaded = await Promise.all(weights.map((w) => fonts.load(`${w} 16px "${name}"`)));
+        if (!loaded.some((l) => l.length > 0)) requested.delete(f);
+        return loaded.some((l) => l.length > 0);
       } catch (e) {
+        requested.delete(f); // allow a retry (offline, blocked, 5xx)
         console.error(`[map-weaver] could not load the web font "${f}"`, e);
         return false;
       }

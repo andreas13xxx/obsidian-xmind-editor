@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { requestUrl } from 'obsidian';
 import { WEB_FONTS, loadWebFonts, missingWebFonts, parseFontFaces, usedFamilies } from '../../src/obsidian/fonts';
 
@@ -30,16 +30,40 @@ describe('web fonts', () => {
     ]);
   });
 
-  it('requests each font once and adds its faces', async () => {
-    const added: unknown[] = [];
-    (document as unknown as { fonts: unknown }).fonts = { add: (f: unknown) => added.push(f), load: async () => [{}] };
-    (globalThis as Record<string, unknown>).FontFace = class {
-      constructor(public family: string) {}
+  describe('loading', () => {
+    const doc = document as unknown as { fonts?: unknown };
+    const g = globalThis as Record<string, unknown>;
+    const oldFonts = doc.fonts;
+    const oldFace = g.FontFace;
+    afterEach(() => {
+      doc.fonts = oldFonts;
+      g.FontFace = oldFace;
+    });
+    const stub = (loaded: unknown[]): unknown[] => {
+      const added: unknown[] = [];
+      doc.fonts = { add: (f: unknown) => added.push(f), load: async () => loaded };
+      g.FontFace = class {
+        constructor(public family: string) {}
+      };
+      return added;
     };
-    vi.mocked(requestUrl).mockClear();
-    expect(await loadWebFonts(['montserrat'])).toBe(true);
-    expect(await loadWebFonts(['montserrat'])).toBe(false);
-    expect(requestUrl).toHaveBeenCalledTimes(1);
-    expect(added.length).toBe(1);
+
+    it('requests each font once and adds its faces', async () => {
+      const added = stub([{}]);
+      vi.mocked(requestUrl).mockClear();
+      expect(await loadWebFonts(['arvo'])).toBe(true);
+      expect(await loadWebFonts(['arvo'])).toBe(false);
+      expect(requestUrl).toHaveBeenCalledTimes(1);
+      expect(added.length).toBe(1);
+    });
+
+    it('tries again after a failed download', async () => {
+      stub([{}]);
+      vi.mocked(requestUrl).mockRejectedValueOnce(new Error('offline'));
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect(await loadWebFonts(['lato'])).toBe(false);
+      expect(await loadWebFonts(['lato'])).toBe(true);
+      err.mockRestore();
+    });
   });
 });
