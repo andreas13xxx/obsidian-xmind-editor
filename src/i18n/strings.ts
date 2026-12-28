@@ -95,6 +95,8 @@ export const en = {
 
   // sheets
   'sheet.add': 'Add sheet',
+  'sheet.scrollLeft': 'Scroll sheets left',
+  'sheet.scrollRight': 'Scroll sheets right',
   'sheet.rename': 'Rename sheet',
   'sheet.delete': 'Delete sheet',
   'sheet.duplicate': 'Duplicate sheet',
@@ -357,6 +359,8 @@ export const de: Record<StringKey, string> = {
   'menu.removeMarkers': 'Alle Marker entfernen',
 
   'sheet.add': 'Blatt hinzufügen',
+  'sheet.scrollLeft': 'Blätter nach links scrollen',
+  'sheet.scrollRight': 'Blätter nach rechts scrollen',
   'sheet.rename': 'Blatt umbenennen',
   'sheet.delete': 'Blatt löschen',
   'sheet.duplicate': 'Blatt duplizieren',
