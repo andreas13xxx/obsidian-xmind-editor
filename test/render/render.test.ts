@@ -129,3 +129,37 @@ describe('exportSvg', () => {
     expect(doc.querySelector('parsererror')).toBeNull();
   });
 });
+
+describe('task data of XMind 8 files', () => {
+  it('turns start date, duration and person into chips', async () => {
+    const { taskInfoChips } = await import('../../src/render/content');
+    const t = createTopic('Aufgabe', { id: 'x' });
+    t.extra['extensions'] = [{ provider: 'org.xmind.ui.taskInfo', content: [{ name: 'assigned-to', content: 'Daniel' }, { name: 'start-date', content: '2015-04-16' }, { name: 'duration', content: '2d' }] }];
+    const chips = taskInfoChips(t);
+    expect(chips).toHaveLength(3);
+    expect(chips.slice(1)).toEqual(['2d', 'Daniel']);
+    expect(taskInfoChips(createTopic('leer', { id: 'y' }))).toEqual([]);
+  });
+});
+
+describe('XMind 27 object shapes', () => {
+  it('parses every line pattern XMind names', async () => {
+    const { parseLinePattern } = await import('../../src/render/style');
+    expect(['solid', 'dash', 'dot', 'dash-dot', 'dash-dot-dot', 'handdrawn-dash', undefined].map(parseLinePattern)).toEqual(['solid', 'dashed', 'dotted', 'dash-dot', 'dash-dot-dot', 'dashed', 'solid']);
+  });
+
+  it('draws no head for arrow names XMind does not draw', async () => {
+    const { arrowHead } = await import('../../src/render/shapes');
+    const tip = { x: 0, y: 0 };
+    for (const k of ['triangle', 'antiTriangle', 'spearhead', 'dot', 'square', 'diamond', 'attached', 'herringbone', 'hook']) expect(arrowHead(`org.xmind.arrowShape.${k}`, tip, 0, 10), k).toBeDefined();
+    for (const k of ['none', 'normal', 'ring', 'squarering', 'doublearrow', 'eye']) expect(arrowHead(`org.xmind.arrowShape.${k}`, tip, 0, 10), k).toBeUndefined();
+  });
+
+  it('gives each summary shape its own bracket', async () => {
+    const { summaryPath } = await import('../../src/render');
+    const b = [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 100 }, { x: 0, y: 100 }];
+    const paths = ['round', 'square', 'angle', 'curly', 'straight'].map((k) => summaryPath(b, `org.xmind.summaryShape.${k}`));
+    expect(new Set(paths).size).toBe(5);
+    expect(summaryPath(b, 'org.xmind.summaryShape.fold')).toBe(paths[0]);
+  });
+});

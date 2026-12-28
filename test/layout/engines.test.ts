@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveStructure, layoutSheet, layoutSheetWithWarnings, neighbor, SUPPORTED_STRUCTURES } from '../../src/layout';
+import { effectiveStructure, layoutSheet, layoutSheetWithWarnings, neighbor } from '../../src/layout';
+import { STRUCTURE_DEFS as SUPPORTED_STRUCTURES } from '../../src/layout/engines';
 import type { PlacedTopic } from '../../src/layout';
 import { cx, cy, options, overlappingPairs, sheetOf, T } from './helpers';
 
@@ -32,13 +33,13 @@ describe('every structure', () => {
       } else if (s.id.includes('fishbone')) {
         // a line per child plus the spine of the head
         expect(r.connectors).toHaveLength(11);
-      } else if (s.id === 'org.xmind.ui.timeline.vertical') {
+      } else if (s.id === 'org.xmind.ui.timeline.vertical' || s.id === 'org.xmind.ui.timeline.vertical.btt') {
         // a line per child plus the axis
         expect(r.connectors).toHaveLength(11);
       } else if (s.id.includes('timeline.sided.horizontal')) {
         // the axis, an arrow per stop (4) and a line per child of a stop (6)
         expect(r.connectors).toHaveLength(11);
-      } else if (s.id === 'org.xmind.ui.timeline.horizontal') {
+      } else if (/^org\.xmind\.ui\.timeline\.horizontal(\.rtl)?$/.test(s.id)) {
         // the axis and a line per child of a stop (6); the stops sit on the axis and have no stub of their own
         expect(r.connectors).toHaveLength(7);
       } else expect(r.connectors.filter((c) => c.shape !== 'bracket')).toHaveLength(10);
@@ -49,7 +50,7 @@ describe('every structure', () => {
         if (!p.parentId) continue;
         const par = get(r, p.parentId);
         // the free timeline was measured on XMind: its stages sit 16px beside the axis
-        if (s.id.includes('tree') || s.id === 'org.xmind.ui.timeline.vertical' || s.id === 'org.xmind.ui.timeline.horizontal') continue;
+        if (s.id.includes('tree') || s.id.startsWith('org.xmind.ui.timeline.vertical') || /^org\.xmind\.ui\.timeline\.horizontal(\.rtl)?$/.test(s.id)) continue;
         const dx = Math.max(p.rect.x - (par.rect.x + par.rect.width), par.rect.x - (p.rect.x + p.rect.width));
         const dy = Math.max(p.rect.y - (par.rect.y + par.rect.height), par.rect.y - (p.rect.y + p.rect.height));
         expect(Math.max(dx, dy)).toBeGreaterThanOrEqual(options.hGap - 0.001);
@@ -288,5 +289,95 @@ describe('effectiveStructure', () => {
     expect(effectiveStructure(own, 'b')).toBe('org.xmind.ui.logic.left');
     const none = sheetOf(T('root', [T('a')]));
     expect(effectiveStructure(none, 'a')).toBe('org.xmind.ui.map.unbalanced');
+  });
+});
+
+describe('XMind 27 structures seen in Strukturen-Test-2.xmind', () => {
+  const kids = (): ReturnType<typeof T>[] => [T('a', [T('a1')]), T('b'), T('c')];
+  const layout = (id: string) => layoutSheetWithWarnings(sheetOf(T('Root', kids(), { structureClass: `org.xmind.ui.${id}` })), options);
+
+  it('knows the aliases without warnings', () => {
+    for (const id of ['logic-chart.right', 'logic-chart.left', 'map.floating', 'map.unbalanced.symmetric', 'treetable.righttitle']) expect(layout(id).warnings).toEqual([]);
+  });
+
+  it('puts the first branch of tree.right.btt nearest the head, the others above it', () => {
+    const { result } = layout('tree.right.btt');
+    const y = (id: string) => result.topics.get(id)!.rect.y;
+    expect(y('a')).toBeLessThan(y('Root'));
+    expect(y('b')).toBeLessThan(y('a'));
+    expect(y('c')).toBeLessThan(y('b'));
+    // its sub-topic still hangs below it
+    expect(y('a1')).toBeGreaterThan(y('a'));
+  });
+
+  it('alternates the stages of timeline.vertical.btt around an axis that goes up', () => {
+    const { result } = layout('timeline.vertical.btt');
+    const x = (id: string) => result.topics.get(id)!.rect.x;
+    expect(x('a')).toBeGreaterThan(x('Root') + 1);
+    expect(x('b') + result.topics.get('b')!.rect.width).toBeLessThanOrEqual(x('Root') + result.topics.get('Root')!.rect.width / 2 + 1);
+    expect(result.topics.get('c')!.rect.y).toBeLessThan(result.topics.get('a')!.rect.y);
+  });
+
+  it('puts the title of treetable.righttitle at the right of the cells', () => {
+    const { result } = layout('treetable.righttitle');
+    expect(result.topics.get('Root')!.rect.x).toBeGreaterThan(result.topics.get('a')!.rect.x);
+  });
+});
+
+describe('XMind 27 variants', () => {
+  it('timeline.horizontal.rtl is the mirror image of timeline.horizontal', () => {
+    const a = layoutSheet(sheetOf(tree('org.xmind.ui.timeline.horizontal')), options);
+    const b = layoutSheet(sheetOf(tree('org.xmind.ui.timeline.horizontal.rtl')), options);
+    for (const [id, p] of a.topics) {
+      const q = get(b, id);
+      expect(q.rect.x + q.rect.width).toBeCloseTo(-p.rect.x, 3);
+      expect(q.rect.y).toBeCloseTo(p.rect.y, 3);
+    }
+  });
+
+  it('timeline.through.vertical.btt puts the first stage nearest the head, above it', () => {
+    const r = layoutSheet(sheetOf(tree('org.xmind.ui.timeline.through.vertical.btt')), options);
+    expect(cy(get(r, 'a'))).toBeLessThan(cy(get(r, 'root')));
+    expect(cy(get(r, 'b'))).toBeLessThan(cy(get(r, 'a')));
+  });
+
+  it('a symmetric timeline sends a third of the sub-topics to the left', () => {
+    const r = layoutSheet(sheetOf(tree('org.xmind.ui.timeline.through.symmetric.vertical')), options);
+    expect(cx(get(r, 'a3'))).toBeLessThan(cx(get(r, 'a')));
+    expect(cx(get(r, 'a1'))).toBeGreaterThan(cx(get(r, 'a')));
+    expect(cx(get(r, 'b2'))).toBeGreaterThan(cx(get(r, 'b')));
+  });
+});
+
+describe('grid.brainstorming.root', () => {
+  it('lays the cells out in columns, with the sub-topics as cards inside their cell', () => {
+    const root = T('root', [
+      T('a', [T('a1'), T('a2'), T('a3')]),
+      T('b', [T('b1', [T('b11')])]),
+      T('c'),
+      T('d'),
+    ], { structureClass: 'org.xmind.ui.grid.brainstorming.root', extra: { extensions: [{ provider: 'org.xmind.ui.extended-style', content: { 'grid-number-of-columns': '3' } }] } });
+    const r = layoutSheetWithWarnings(sheetOf(root), options);
+    expect(r.warnings).toEqual([]);
+    const l = r.result;
+    expect(l.grid?.look).toBe('brainstorm');
+    expect(l.grid?.lines).toHaveLength(4);
+    expect(get(l, 'a').look).toBe('title');
+    expect(get(l, 'a1').look).toBe('card');
+    // the third box no longer fits next to the first two and wraps
+    expect(get(l, 'a3').rect.y).toBeGreaterThan(get(l, 'a1').rect.y);
+    expect(get(l, 'a3').rect.x).toBe(get(l, 'a1').rect.x);
+    // a fourth cell starts the second row
+    expect(get(l, 'd').rect.y).toBeGreaterThan(get(l, 'a').rect.y);
+    expect(overlappingPairs(l)).toEqual([]);
+  });
+});
+
+describe('treetable.bottomtitle', () => {
+  it('puts the title bar under the table and right-aligns the leaves', () => {
+    const r = layoutSheet(sheetOf(tree('org.xmind.ui.treetable.bottomtitle')), options);
+    expect(get(r, 'root').rect.y).toBeGreaterThan(get(r, 'd').rect.y);
+    expect(get(r, 'a1').textAlign).toBe('right');
+    expect(get(r, 'a').textAlign).toBeUndefined();
   });
 });

@@ -43,30 +43,26 @@ Detached (floating) topics sit in the root's `children.detached` with `position`
 
 ## Relationship
 Mapped: `id,end1Id,end2Id,title,controlPoints{0,1}{x,y},style`. Extra: `lineEndPoints{0,1}{x,y}`.
+`shape-class` `relationshipShape.angled|zigzag` (Supply Chain Optimization.xmind): `lineEndPoints` are the exit points on the topics' edges (offsets from the topic centres) and `controlPoints[0]` is the bend: the line runs from the exit point to the bend's x (or y), across, then to the other exit point. Drawn this way; The bend is the control point that shares a coordinate with the first exit point (it is stored under key 0 or 1). All three lines of the sample match its thumbnail.
 
-## Theme (sheet.theme)
-Role keys (object with `id` + `properties`): `centralTopic, mainTopic, subTopic, calloutTopic, summaryTopic, floatingTopic,
-level3, importantTopic, minorTopic, expiredTopic, boundary, summary, relationship, map, zone` -> `Theme.roles`.
-Strings `skeletonThemeId`, `colorThemeId` mapped. Property values are always strings with units (`"30pt"`, `"3pt"`, `"inherited"`, `"#191959"`).
-Property names seen: `fo:font-family|size|weight|style|color|text-transform|text-decoration|text-align`, `svg:fill`, `svg:opacity`,
-`fill-pattern`, `line-width|color|pattern|class`, `border-line-color|width|pattern`, `shape-class`, `arrow-begin-class|end-class`,
-`alignment-by-level`, `multi-line-colors`, `color-list`, `line-tapered`.
+Without a theme XMind 27 draws relationships teal (`#00897b`), dashed, with a triangle at the end; a line without control points bows upward from the top edges (control points 0.75 of the distance straight off each end). `angled`/`zigzag` without `lineEndPoints` go up from the first topic's top, across and down onto the second one's top. Shapes XMind 27 draws: `curved`, `straight`, `angled`, `zigzag`; `flexible`, `quad`, `threePoint` are listed in the app but drawn broken (we draw them curved). Arrow heads drawn: `triangle`, `antiTriangle`, `spearhead`, `dot`, `square`, `diamond`, `attached` (a bar), `herringbone` (open chevron back), `hook` (one barb); `normal`, `ring`, `squarering`, `doublearrow`, `eye` draw nothing. Line patterns: `solid`, `dash`, `dot`, `dash-dot`, `dash-dot-dot`, `handdrawn-*`.
 
-## Differences 26.02+ vs older (as far as the fixtures show)
-All three fixtures carry the same creator (re-saved by XMind 27), so no real pre-26.02 JSON was available. Observed within them:
-Zeitmanagement lacks `cache.json`, `activeSheetId`, `revisionId` on some sheets; Mediation still has an old `modifier` string
-("Vana 22.11...") – metadata is accumulated, not rewritten. Older ZEN JSON (`content.json` without placeholder `content.xml`) uses the
-same shape; it is handled by the same codec but untested.
+## Summary and boundary (XMind 27 screenshots, Beziehungen-Test.xmind)
+Summaries without a theme: teal bracket; the summary topic is a teal box with white text. Shapes drawn: `round`, `square`, `angle` (chevron), `curly` (brace), `straight`; `bracket`, `fold`, `sharp` are drawn broken by XMind (we draw them round).
+Boundaries without a theme: teal dashed outline, teal fill at 20%, a teal title tab at the top left whose text wraps to the boundary width. Shapes: `roundedRect`, `rect`, `cross` (crop marks), `roundedPolygon` (larger radius), `scallops`, `waves`, `tension` (wavy edges); `focus`, `newboundary`, `polygon` look like `rect`.
 
-## Legacy XMind 8 XML (read only)
-Mapped: sheet `title`, topic `title`, `structure-class`, `branch="folded"`, `xlink:href`, `marker-refs`, `labels`, `notes/plain`,
-`img` (`src,width,height,align`), `children/topics[@type]`, `position`, `boundaries` (+ title), `summaries` (`topic-id`),
-`relationships` (`end1,end2,title`), `style-id` -> `styles.xml` `<style id><*-properties attr=.../>` -> `Style.properties` (attribute names verbatim).
-Dropped: rich HTML notes (plain kept), relationship control points (polar in XML), themes, extensions, `modified-by`/`timestamp`,
-unresolved style ids. Tested only with a self-made XML (no real XMind 8 sample on hand).
+## Grid structure (`org.xmind.ui.grid`)
+The central topic is a title above the grid (`customWidth` = title width). Its attached topics are the cells, row by row, in `extended-style` `grid-number-of-columns` columns. Cells: 201x77 px (thumbnail measure), `grid-cell-content-align` `center|top-left`, `grid-cell-fill-pattern`. Floating topics (labels, bars) are positioned relative to the root centre and sit on the cells. Sub-topics of a cell hang to its right. Not implemented: `grid-cell-*` styles other than alignment and border width.
 
-## Unknown – needs sample files from XMind 27
-Zones contents, tasks (real key names, Gantt data), callout topics (only the `children.callout` key is assumed), equations,
-file attachments / link previews / embeds, numbering key names, other structures' extension payloads, `legend`, watermark / dot-grid
-settings, image `width/height` keys, `lineEndPoints` semantics, how XMind treats `titleUnedited` after edits, whether it
-accepts a sheet with no `theme` (we write none for `createEmptyWorkbook`) and a `creator.name` other than "Vana".
+## Task info of XMind 8 (Projekt Werbung.xmind)
+A converted XMind 8 file keeps tasks as extension `org.xmind.ui.taskInfo` with a list of `{name, content}`: `start-date` (`2015-04-16`), `duration` (`2d`, `2h`), `assigned-to`; progress and priority are markers (`task-start|oct|quarter|3quar|done`, `priority-1..3`). Not shown by Map Weaver yet.
+
+## XMind 8 themes
+`svg:fill: "$none$"` means no fill (ProjectTemplatex.xmind). A table (`spreadsheet`) can be a branch of a map; written without the `columns` extension (XMind 8), its column names are the labels of its cells, which XMind does not draw on the cells.
+
+## Structures seen in XMind 27 (Strukturen-Test-2.xmind, screenshots)
+Drawn like their namesake: `logic-chart.right|left` (logic), `map.floating(.clockwise|.anticlockwise)` and `map.unbalanced.symmetric` (clockwise map).
+Own layouts: `tree.right|left.btt` and `timeline.vertical.btt` (head at the bottom, first branch nearest to it, deeper levels hang down), `tree.branch-aligned.right|left` (trunk along the head's edge, 47px from the branches, the sub-topic line runs down the middle of a branch; `right` has its branches on the left of the trunk), `treetable.righttitle` (title column at the right, 340px).
+Unknown to XMind itself (it draws a plain map): `timeline.horizontal.up|down|rtl`, `timeline.sided.horizontal.rtl`, `timeline.through.vertical.btt`, `timeline.through.symmetric.vertical(.btt)` (not yet seen as screenshots: `timeline.through.*`, `treetable.bottomtitle`).
+`grid.brainstorming.root` (XMind 27 screenshot): grey cells 430x400, the title 55px below the top edge, sub-topics as boxes of at least 164x45 with a black shadow, 30px apart, wrapping left to right. Unverified: whether XMind draws the root title, and the exact wrap rule for boxes with children.
+Maps whose central topic uses `roundedElbow` lines (Projekt Werbung2.xmind): all main-topic lines leave one trunk through the centre of the central topic, drawn with the central topic's line width.

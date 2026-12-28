@@ -49,6 +49,8 @@ export interface PlacedTopic {
   textInset?: number;
   /** Table title: markers at this distance from the left edge, text centred. */
   markersAside?: number;
+  /** Brainstorming grid: `title` is a cell's name, `card` a box with a black shadow. */
+  look?: 'title' | 'card';
   /** True when hidden by a folded ancestor. Hidden topics are not in the result. */
 }
 
@@ -73,6 +75,8 @@ export interface Connector {
   axis?: 'h' | 'v';
   /** Drawn as given: the branch form of the file does not replace the shape (timeline axis and arrows). */
   fixed?: boolean;
+  /** Stage of a vertical timeline: with rounded elbows the line leaves the axis this far (signed, in y) from the stage and arcs into it, as XMind draws it. */
+  join?: number;
   /** A dot at the first point and an arrow head at the last one (timeline stops). */
   marks?: boolean;
 }
@@ -94,7 +98,11 @@ export interface PlacedSummary {
 /** Table of a spreadsheet structure: the renderer draws the header row and the grid lines from it. */
 export interface PlacedGrid {
   /** `tree-table`: only outlined cells; no header row. Default: spreadsheet. */
-  kind?: 'spreadsheet' | 'tree-table';
+  kind?: 'spreadsheet' | 'tree-table' | 'grid';
+  /** Grey cells with a thin light outline (brainstorming grid). */
+  look?: 'brainstorm';
+  /** Line width of the outlined cells (grid structure, `grid-cell-border-line-width`); default 2. */
+  lineWidth?: number;
   rect: Rect;
   title: Rect;
   /** Title bars of further tables on the same sheet (tables inside another structure). */

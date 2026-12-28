@@ -22,3 +22,59 @@ export function setTheme(sheetId: string, theme: Theme | undefined): SheetComman
     },
   };
 }
+
+/**
+ * One property of the map (theme role `map`: `svg:fill` background, `multi-line-colors`, `line-tapered`); undefined
+ * removes it. A sheet without a theme gets a theme that holds only this role.
+ */
+export function setMapProp(sheetId: string, key: string, value: string | undefined): SheetCommand {
+  let before: Theme | undefined | null = null;
+  const apply = (wb: Parameters<SheetCommand['do']>[0], theme: Theme | undefined): void => {
+    const sheet = findSheet(wb, sheetId);
+    if (theme) sheet.theme = theme;
+    else delete sheet.theme;
+  };
+  return {
+    label: 'Set map format',
+    sheetIds: [sheetId],
+    do(wb) {
+      const sheet = findSheet(wb, sheetId);
+      before = sheet.theme;
+      const next: Theme = structuredClone(sheet.theme ?? { roles: {}, extra: {} });
+      const role = (next.roles['map'] ??= { properties: {}, extra: {} });
+      if (value !== undefined) role.properties[key] = value;
+      else delete role.properties[key];
+      apply(wb, value !== undefined || sheet.theme ? next : undefined);
+    },
+    undo(wb) {
+      if (before === null) throw new Error('Cannot undo "Set map format" before it was done');
+      apply(wb, before);
+    },
+  };
+}
+
+/** Background colour of the map; undefined removes it. */
+export function setMapBackground(sheetId: string, color: string | undefined): SheetCommand {
+  return setMapProp(sheetId, 'svg:fill', color);
+}
+
+/** Shows or hides the marker legend of the sheet (`legend.visibility`); other legend data stays. */
+export function setLegendVisible(sheetId: string, visible: boolean): SheetCommand {
+  let before: unknown = null;
+  return {
+    label: visible ? 'Show legend' : 'Hide legend',
+    sheetIds: [sheetId],
+    do(wb) {
+      const sheet = findSheet(wb, sheetId);
+      before = structuredClone(sheet.extra['legend']);
+      const legend = { ...((sheet.extra['legend'] as Record<string, unknown> | undefined) ?? {}), visibility: visible ? 'visible' : 'hidden' };
+      sheet.extra['legend'] = legend;
+    },
+    undo(wb) {
+      if (before === null) throw new Error('Cannot undo the legend change before it was done');
+      const sheet = findSheet(wb, sheetId);
+      if (before === undefined) delete sheet.extra['legend'];
+      else sheet.extra['legend'] = before;
+    },
+  };
+}

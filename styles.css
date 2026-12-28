@@ -199,13 +199,41 @@
   display: flex;
   align-items: center;
   gap: var(--size-2-2);
-  max-width: calc(100% - 330px);
-  overflow-x: auto;
+  /* the status bar (right: 56px) and a 12px gap on both sides */
+  max-width: calc(100% - var(--mw-status-w, 330px) - 56px - 36px);
+  min-width: 0;
+  overflow: hidden;
   padding: var(--size-2-1) var(--size-4-2);
+}
+
+.mw-root .mw-sheet-tab-list {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-x: auto;
   scrollbar-width: none;
 }
 
+.mw-root .mw-sheet-tab-list::-webkit-scrollbar {
+  display: none;
+}
+
+.mw-root .mw-sheet-tabs .clickable-icon {
+  flex: 0 0 auto;
+}
+
+.mw-root .mw-sheet-tab-nav.is-hidden {
+  display: none;
+}
+
+.mw-root .mw-sheet-tab-nav.is-disabled {
+  opacity: 0.35;
+}
+
 .mw-root .mw-sheet-tab {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: var(--size-2-2);
@@ -733,4 +761,10 @@
 
 .mw-root .mw-drag-source {
   opacity: 0.35;
+}
+
+/* dot grid behind the map (sidebar, map settings) */
+.mw-root .mw-stage.mw-dots .mw-canvas {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--mw-surface-text, #1f1f1f) 30%, transparent) 1px, transparent 1.5px);
+  background-size: 24px 24px;
 }

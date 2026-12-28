@@ -1,5 +1,19 @@
 import type { TopicRole } from '../layout/types';
 import type { Sheet, StyleProps, Theme, Topic, Workbook } from '../model/types';
+import { hasTopicTheme } from '../model/types';
+
+/** Line patterns XMind 27 draws (`line-pattern`, `border-line-pattern`); hand-drawn variants map to their base pattern. */
+export type LinePattern = 'solid' | 'dashed' | 'dotted' | 'dash-dot' | 'dash-dot-dot';
+
+/** The one parser for XMind line pattern values: solid, dash, dot, dash-dot, dash-dot-dot (+ handdrawn-*). */
+export function parseLinePattern(v: string | undefined): LinePattern {
+  const p = (v ?? 'solid').toLowerCase();
+  if (p.includes('dash-dot-dot')) return 'dash-dot-dot';
+  if (p.includes('dash-dot')) return 'dash-dot';
+  if (p.includes('dash')) return 'dashed';
+  if (p.includes('dot')) return 'dotted';
+  return 'solid';
+}
 
 /** Colours used when neither topic nor theme says anything. Live mode uses Obsidian CSS variables. */
 export interface Palette {
@@ -8,6 +22,9 @@ export interface Palette {
   text: string;
   muted: string;
   accent: string;
+  /** Central topic fill, branch line colour and main topic border of a map without a theme (XMind: indigo, black, black). */
+  central: string;
+  line: string;
   onAccent: string;
   border: string;
 }
@@ -20,6 +37,8 @@ export function livePalette(dark: boolean): Palette {
         text: 'var(--text-normal, #dadada)',
         muted: 'var(--text-muted, #a0a0a0)',
         accent: 'var(--interactive-accent, #7b6cd9)',
+        central: 'var(--interactive-accent, #7b6cd9)',
+        line: 'var(--interactive-accent, #7b6cd9)',
         onAccent: 'var(--text-on-accent, #ffffff)',
         border: 'var(--background-modifier-border, #3a3a3a)',
       }
@@ -29,6 +48,8 @@ export function livePalette(dark: boolean): Palette {
         text: 'var(--text-normal, #222222)',
         muted: 'var(--text-muted, #6b7280)',
         accent: 'var(--interactive-accent, #705dcf)',
+        central: '#3949ab',
+        line: '#1f1f1f',
         onAccent: 'var(--text-on-accent, #ffffff)',
         border: 'var(--background-modifier-border, #d0d3da)',
       };
@@ -37,8 +58,8 @@ export function livePalette(dark: boolean): Palette {
 /** Concrete colours for standalone exports (no CSS variables available there). */
 export function staticPalette(dark: boolean): Palette {
   return dark
-    ? { bg: '#1e1e1e', bg2: '#262626', text: '#dadada', muted: '#a0a0a0', accent: '#7b6cd9', onAccent: '#ffffff', border: '#3a3a3a' }
-    : { bg: '#ffffff', bg2: '#f5f6f8', text: '#222222', muted: '#6b7280', accent: '#705dcf', onAccent: '#ffffff', border: '#d0d3da' };
+    ? { bg: '#1e1e1e', bg2: '#262626', text: '#dadada', muted: '#a0a0a0', accent: '#7b6cd9', central: '#7b6cd9', line: '#7b6cd9', onAccent: '#ffffff', border: '#3a3a3a' }
+    : { bg: '#ffffff', bg2: '#f5f6f8', text: '#222222', muted: '#6b7280', accent: '#705dcf', central: '#3949ab', line: '#1f1f1f', onAccent: '#ffffff', border: '#d0d3da' };
 }
 
 export type ShapeKind =
@@ -85,8 +106,8 @@ export interface ResolvedStyle {
   shape: ShapeKind;
   lineColor: string;
   lineWidth: number;
-  linePattern: 'solid' | 'dashed' | 'dotted';
-  borderPattern: 'solid' | 'dashed' | 'dotted';
+  linePattern: LinePattern;
+  borderPattern: LinePattern;
   /** The topic's own line pattern is "none": its branch line is drawn with the parent's width and pattern. */
   patternNone: boolean;
   /** Lines and borders are drawn as if by hand (`handdrawn-solid`). */
@@ -217,15 +238,17 @@ export function contrastOn(bg: string): string | undefined {
   const p = parseColor(bg);
   if (!p) return undefined;
   const lum = (0.299 * p.r + 0.587 * p.g + 0.114 * p.b) / 255;
-  return lum > 0.5 ? '#1f1f1f' : '#ffffff';
+  // XMind puts white text on mid-bright fills such as coral #E46D57 (luminance .56; Supply Chain Optimization.xmind) and dark text on yellow #FFC947 (.80)
+  return lum > 0.6 ? '#1f1f1f' : '#ffffff';
 }
 
 /**
  * Text colour of a topic without fill and without its own colour in a single-colour theme: the last (darkest) entry of the
  * theme's colour list (Organisation.xmind: dark teal text on pale teal), when it stands out from the map background.
  */
-function themeInk(map: StyleProps): string | undefined {
-  if (branchColors(map)) return undefined;
+function themeInk(map: StyleProps, role?: TopicRole): string | undefined {
+  // a theme with branch colours keeps the host's text colour, except for floating topics (labels in the dark colour of the list: Supply Chain Optimization.xmind)
+  if (branchColors(map) && role !== 'floating') return undefined;
   const list = (map['color-list'] ?? '').split(/\s+/).filter(Boolean);
   const last = list[list.length - 1];
   return last && standsOut(normColor(last), map['svg:fill']) ? normColor(last) : undefined;
@@ -466,7 +489,9 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   // ---- fill
   // a multi-colour theme whose main and sub topics say "inherited" colours them by branch, not like the central topic
   const fillInherits = (role === 'main' || role === 'sub') && branchColors(env.index.map) !== undefined && !isSet(pick(layers, 'svg:fill')) && layers.some((l) => l?.['svg:fill'] === 'inherited');
-  const fillRaw = fillInherits ? undefined : get('svg:fill');
+  // XMind 8 themes write "$none$" for no fill (ProjectTemplatex.xmind)
+  const fillGot = fillInherits ? undefined : get('svg:fill');
+  const fillRaw = fillGot === '$none$' ? 'none' : fillGot;
   const noFill = get('fill-pattern') === 'none' || fillRaw === 'none';
   let fill: string | null;
   let dataFill = false;
@@ -495,7 +520,12 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
     const colors = branchColors(env.index.map) as string[];
     fill = normColor(colors[(env.index.branch.get(topic.id) as number) % colors.length] as string);
     dataFill = true;
-  } else if (role === 'central') fill = p.accent;
+  } else if (role === 'central') fill = p.central;
+  else if (role === 'summary' && !themeRole) {
+    // XMind without a theme: a teal box with white text and a darker teal border
+    fill = XMIND_TEAL;
+    dataFill = true;
+  }
   else if (role === 'sub' && get('fill-pattern') === 'solid' && isSet(get('border-line-color')) && toWidth(get('border-line-width'), 0) > 3) {
     // a solid sub topic with a thick border and no fill of its own is filled in the border colour (Steps of Problem solving.xmind: white boxes)
     fill = normColor(get('border-line-color') as string);
@@ -520,8 +550,8 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   // (only when that colour stands out from the map background: Notizen has a pale grey fill on a pale background and dark text)
   else if (get('fill-pattern') === 'none' && isSet(fillRaw) && fillRaw !== 'none' && standsOut(normColor(fillRaw), env.index.map['svg:fill'])) textColor = normColor(fillRaw);
   else if (fill && dataFill) textColor = contrastOn(fill) ?? p.text;
-  else if (fill === p.accent) textColor = p.onAccent;
-  else textColor = (fill === null ? themeInk(env.index.map) ?? contrastOn(env.index.map['svg:fill'] ?? '') : undefined) ?? p.text;
+  else if (fill === p.central) textColor = p.onAccent;
+  else textColor = (fill === null ? themeInk(env.index.map, role) ?? contrastOn(env.index.map['svg:fill'] ?? '') : undefined) ?? p.text;
   const family = get('fo:font-family');
   const alignRaw = get('fo:text-align');
   const textAlign = alignRaw === 'center' || alignRaw === 'right' || alignRaw === 'left' ? alignRaw : role === 'central' ? 'center' : 'left';
@@ -538,13 +568,17 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
       lineColorRaw = floatLine && floatLine !== 'inherited' ? floatLine : themeRole === undefined ? undefined : env.theme?.roles[ROLE_KEY.central]?.properties['line-color'];
     }
   }
-  const lineColor = lineColorRaw && lineColorRaw !== 'inherited' ? normColor(lineColorRaw) : p.accent;
+  const lineColor = lineColorRaw && lineColorRaw !== 'inherited' ? normColor(lineColorRaw) : p.line;
   const patternRaw = (get('line-pattern') ?? 'solid').toLowerCase();
   const handDrawn = /hand/i.test(get('border-line-pattern') ?? '') || /hand/i.test(patternRaw) || /hand/i.test(get('fill-pattern') ?? '');
-  const linePattern = patternRaw.includes('dot') && !patternRaw.includes('dash') ? 'dotted' : patternRaw.includes('dash') ? 'dashed' : 'solid';
+  const linePattern = parseLinePattern(patternRaw);
 
   // ---- shape and border
-  const shape = shapeKind(get('shape-class')) ?? 'roundedRect';
+  // grids: the sub-topics of a cell are plain text on an underline (XMind 27 screenshots); in the brainstorming grid only below the shadow cards
+  const headClass = role === 'sub' ? rootOf(env, topic)?.structureClass : undefined;
+  const depthOf = env.index.depth.get(topic.id) ?? 0;
+  const inBrainstorm = (headClass === 'org.xmind.ui.grid.brainstorming.root' && depthOf >= 3) || (headClass === 'org.xmind.ui.grid' && depthOf >= 2) || (!!headClass && /\.timeline\.(sided\.)?horizontal(\.rtl)?$/.test(headClass) && depthOf >= 2);
+  const shape = shapeKind(get('shape-class')) ?? (inBrainstorm ? 'underline' : 'roundedRect');
   const underlined = shape === 'underline' || shape === 'doubleUnderline';
   const bwRaw = get('border-line-width');
   const bcRaw = get('border-line-color');
@@ -561,7 +595,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   const bcInherits = layers.some((l) => l?.['border-line-color'] === 'inherited');
   const branchBorder = (role === 'main' || (role === 'sub' && bcInherits)) && colors !== undefined && branch >= 0;
   const ownShapeBorder = role === 'sub' && !bwRaw && !underlined && borderWidth > 0;
-  const borderColor = borderWidth > 0 ? (bcRaw ? normColor(bcRaw) : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' ? p.accent : p.border) : null;
+  const borderColor = borderWidth > 0 ? (bcRaw ? normColor(bcRaw) : role === 'summary' && !themeRole ? '#0a4f48' : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' ? p.line : p.border) : null;
 
   const lc = get('line-class');
 
@@ -581,14 +615,11 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
     lineColor,
     lineWidth,
     linePattern,
-    borderPattern: ((): 'solid' | 'dashed' | 'dotted' => {
-      const b = (get('border-line-pattern') ?? 'solid').toLowerCase();
-      return b.includes('dot') && !b.includes('dash') ? 'dotted' : b.includes('dash') ? 'dashed' : 'solid';
-    })(),
+    borderPattern: parseLinePattern(get('border-line-pattern')),
     patternNone: patternRaw === 'none',
     handDrawn,
     // a map without any theme is drawn like XMind's default look: curves from the central topic, rounded elbows below it
-    lineClass: lc ? (lc.split('.').pop() ?? lc) : env.theme === undefined && (role === 'central' || role === 'main' || role === 'sub') ? (role === 'central' ? 'curve' : 'roundedElbow') : undefined,
+    lineClass: lc ? (lc.split('.').pop() ?? lc) : !hasTopicTheme(env.theme) && (role === 'central' || role === 'main' || role === 'sub') ? (role === 'central' ? 'curve' : 'roundedElbow') : undefined,
     arrowBegin: get('arrow-begin-class') ?? 'none',
     arrowEnd: get('arrow-end-class') ?? inheritedProp(env, topic, 'arrow-end-class') ?? 'none',
     arrowEndSet: get('arrow-end-class') !== undefined,
@@ -629,5 +660,16 @@ export function resolveTopicStyle(_wb: Workbook, sheet: Sheet, topic: Topic, rol
 
 /** Style for relationship / boundary / summary lines (theme role < object style). */
 export function resolveLineStyle(env: StyleEnv, themeKey: 'relationship' | 'boundary' | 'summary', own: StyleProps | undefined): StyleProps {
-  return { ...(env.theme?.roles[themeKey]?.properties ?? {}), ...Object.fromEntries(Object.entries(own ?? {}).filter(([, v]) => isSet(v))) };
+  const themed = env.theme?.roles[themeKey]?.properties;
+  return { ...(themed ? {} : OBJECT_DEFAULTS[themeKey]), ...(themed ?? {}), ...Object.fromEntries(Object.entries(own ?? {}).filter(([, v]) => isSet(v))) };
 }
+
+/** XMind's default teal for relationships, boundaries and summaries on a map without a theme (XMind 27 screenshots). */
+export const XMIND_TEAL = '#00897b';
+
+/** How XMind 27 draws relationships, boundaries and summaries when the theme says nothing about them (Beziehungen-Test.xmind). */
+const OBJECT_DEFAULTS: Record<'relationship' | 'boundary' | 'summary', StyleProps> = {
+  relationship: { 'line-color': XMIND_TEAL, 'line-pattern': 'dash', 'line-width': '2pt', 'arrow-end-class': 'org.xmind.arrowShape.triangle', 'shape-class': 'org.xmind.relationshipShape.curved' },
+  boundary: { 'line-color': XMIND_TEAL, 'line-pattern': 'dash', 'line-width': '1.5pt', 'svg:fill': XMIND_TEAL, 'svg:opacity': '0.2', 'shape-class': 'org.xmind.boundaryShape.roundedRect' },
+  summary: { 'line-color': XMIND_TEAL, 'line-width': '1.5pt', 'shape-class': 'org.xmind.summaryShape.round' },
+};
