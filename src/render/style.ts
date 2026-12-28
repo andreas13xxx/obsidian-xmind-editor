@@ -217,15 +217,17 @@ export function contrastOn(bg: string): string | undefined {
   const p = parseColor(bg);
   if (!p) return undefined;
   const lum = (0.299 * p.r + 0.587 * p.g + 0.114 * p.b) / 255;
-  return lum > 0.5 ? '#1f1f1f' : '#ffffff';
+  // XMind puts white text on mid-bright fills such as coral #E46D57 (luminance .56; Supply Chain Optimization.xmind) and dark text on yellow #FFC947 (.80)
+  return lum > 0.6 ? '#1f1f1f' : '#ffffff';
 }
 
 /**
  * Text colour of a topic without fill and without its own colour in a single-colour theme: the last (darkest) entry of the
  * theme's colour list (Organisation.xmind: dark teal text on pale teal), when it stands out from the map background.
  */
-function themeInk(map: StyleProps): string | undefined {
-  if (branchColors(map)) return undefined;
+function themeInk(map: StyleProps, role?: TopicRole): string | undefined {
+  // a theme with branch colours keeps the host's text colour, except for floating topics (labels in the dark colour of the list: Supply Chain Optimization.xmind)
+  if (branchColors(map) && role !== 'floating') return undefined;
   const list = (map['color-list'] ?? '').split(/\s+/).filter(Boolean);
   const last = list[list.length - 1];
   return last && standsOut(normColor(last), map['svg:fill']) ? normColor(last) : undefined;
@@ -466,7 +468,9 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   // ---- fill
   // a multi-colour theme whose main and sub topics say "inherited" colours them by branch, not like the central topic
   const fillInherits = (role === 'main' || role === 'sub') && branchColors(env.index.map) !== undefined && !isSet(pick(layers, 'svg:fill')) && layers.some((l) => l?.['svg:fill'] === 'inherited');
-  const fillRaw = fillInherits ? undefined : get('svg:fill');
+  // XMind 8 themes write "$none$" for no fill (ProjectTemplatex.xmind)
+  const fillGot = fillInherits ? undefined : get('svg:fill');
+  const fillRaw = fillGot === '$none$' ? 'none' : fillGot;
   const noFill = get('fill-pattern') === 'none' || fillRaw === 'none';
   let fill: string | null;
   let dataFill = false;
@@ -521,7 +525,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   else if (get('fill-pattern') === 'none' && isSet(fillRaw) && fillRaw !== 'none' && standsOut(normColor(fillRaw), env.index.map['svg:fill'])) textColor = normColor(fillRaw);
   else if (fill && dataFill) textColor = contrastOn(fill) ?? p.text;
   else if (fill === p.accent) textColor = p.onAccent;
-  else textColor = (fill === null ? themeInk(env.index.map) ?? contrastOn(env.index.map['svg:fill'] ?? '') : undefined) ?? p.text;
+  else textColor = (fill === null ? themeInk(env.index.map, role) ?? contrastOn(env.index.map['svg:fill'] ?? '') : undefined) ?? p.text;
   const family = get('fo:font-family');
   const alignRaw = get('fo:text-align');
   const textAlign = alignRaw === 'center' || alignRaw === 'right' || alignRaw === 'left' ? alignRaw : role === 'central' ? 'center' : 'left';

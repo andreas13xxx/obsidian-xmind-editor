@@ -1,6 +1,7 @@
 import type { Point, Topic } from '../model/types';
 import type { LayoutContext, LayoutEngine, Rect } from './types';
-import type { InternalContext } from './registry';
+import { build, place } from './flow';
+import type { Node } from './flow';
 
 /**
  * Grid structure (org.xmind.ui.grid), read from "Supply Chain Optimization.xmind" (XMind 27) and its thumbnail:
@@ -11,7 +12,10 @@ import type { InternalContext } from './registry';
  * directly above it. Cells are outlined in the central topic's line colour. A cell is never narrower than the default
  * (its `customWidth` only widens the column); a row is as high as its tallest cell.
  *
- * shortcut: cells with sub-topics lay out only the cell itself; `grid-cell-*` styles other than the content
+ * Sub-topics of a cell hang to its right like a logic chart (as in the spreadsheet); the column and row grow to hold
+ * them.
+ *
+ * shortcut: `grid-cell-*` styles other than the content
  * alignment and the border width/pattern are not read.
  */
 export const GRID_IDS = ['org.xmind.ui.grid'];
@@ -43,21 +47,30 @@ export const gridEngine: LayoutEngine = {
   ids: GRID_IDS,
   layout(ctx: LayoutContext, topic: Topic, origin: Point): void {
     const cells = topic.children.attached;
-    const nested = cells.find((c) => c.children.attached.length);
-    if (nested) (ctx as Partial<InternalContext>).warnings?.push(`Grid cell "${nested.title}" (topic ${nested.id}) has sub-topics; they are not shown yet.`);
     const cols = gridColumns(topic);
     const rowCount = Math.ceil(cells.length / cols);
     const sizes = cells.map((c) => ctx.measure(c, 'main', { textWidth: CELL_W - 24 }));
+    // a cell with sub-topics is a small logic chart; the cell keeps its own width and the chart hangs to its right
+    const charts = new Map<string, Node>();
+    for (const c of cells) {
+      if (c.children.attached.length) charts.set(c.id, build(ctx, c, 'main', 1, { spec: { kind: 'logic', dir: 'right', shape: 'rounded-elbow' } }, 'right', 'child'));
+    }
     const colW = Array.from({ length: cols }, (_, ci) => {
       let w = CELL_W;
       cells.forEach((c, i) => {
-        if (i % cols === ci && typeof c.extra['customWidth'] === 'number') w = Math.max(w, c.extra['customWidth']);
+        if (i % cols !== ci) return;
+        if (typeof c.extra['customWidth'] === 'number') w = Math.max(w, c.extra['customWidth']);
+        const chart = charts.get(c.id);
+        if (chart) w = Math.max(w, chart.w / 2 + chart.ext.r + 12);
       });
       return w;
     });
     const rowH = Array.from({ length: rowCount }, (_, ri) => {
       let h = CELL_H;
-      for (let ci = 0; ci < cols; ci++) h = Math.max(h, (sizes[ri * cols + ci]?.height ?? 0) + 16);
+      for (let ci = 0; ci < cols; ci++) {
+        const chart = charts.get(cells[ri * cols + ci]?.id ?? '');
+        h = Math.max(h, (sizes[ri * cols + ci]?.height ?? 0) + 16, chart ? chart.ext.t + chart.ext.b + 16 : 0);
+      }
       return h;
     });
     const width = colW.reduce((a, b) => a + b, 0);
@@ -91,6 +104,17 @@ export const gridEngine: LayoutEngine = {
         const rect: Rect = { x: colX[ci] as number, y, width: colW[ci] as number, height: rowH[ri] as number };
         lines.push(rect);
         if (!cell) continue;
+        const chart = charts.get(cell.id);
+        if (chart) {
+          // the chart's own layout places the cell; it sits at the cell's left edge, vertically centred
+          place(ctx, chart, rect.x + 8 + chart.w / 2, rect.y + rect.height / 2);
+          const placed = ctx.result.topics.get(cell.id);
+          if (placed) {
+            placed.parentId = topic.id;
+            placed.inGrid = true;
+          }
+          continue;
+        }
         const align = extendedStyle(cell)['grid-cell-content-align'];
         ctx.result.topics.set(cell.id, {
           topic: cell,

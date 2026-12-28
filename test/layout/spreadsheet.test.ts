@@ -88,3 +88,16 @@ describe('grid structure', () => {
     expect(out.y + out.height / 2).toBeCloseTo(100);
   });
 });
+
+describe('grid cell with sub-topics', () => {
+  it('hangs them to the right of the cell inside the grid', () => {
+    const root = T('Title', [T('a', [T('a1'), T('a2')]), T('b')], { structureClass: 'org.xmind.ui.grid', extra: { extensions: [{ provider: 'org.xmind.ui.extended-style', content: { 'grid-number-of-columns': '2' } }] } });
+    const { result, warnings } = layoutSheetWithWarnings(sheetOf(root), options);
+    expect(warnings).toEqual([]);
+    const a = result.topics.get('a')!.rect;
+    const a1 = result.topics.get('a1')!.rect;
+    const b = result.topics.get('b')!.rect;
+    expect(a1.x).toBeGreaterThan(a.x + a.width);
+    expect(a1.x + a1.width).toBeLessThanOrEqual(b.x + 1);
+  });
+});

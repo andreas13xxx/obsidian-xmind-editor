@@ -43,10 +43,16 @@ Detached (floating) topics sit in the root's `children.detached` with `position`
 
 ## Relationship
 Mapped: `id,end1Id,end2Id,title,controlPoints{0,1}{x,y},style`. Extra: `lineEndPoints{0,1}{x,y}`.
-`shape-class` `relationshipShape.angled|zigzag` (Supply Chain Optimization.xmind): `lineEndPoints` are the exit points on the topics' edges (offsets from the topic centres) and `controlPoints[0]` is the bend: the line runs from the exit point to the bend's x (or y), across, then to the other exit point. Drawn this way; a screenshot check of the third line (Start-to-finish) is still open.
+`shape-class` `relationshipShape.angled|zigzag` (Supply Chain Optimization.xmind): `lineEndPoints` are the exit points on the topics' edges (offsets from the topic centres) and `controlPoints[0]` is the bend: the line runs from the exit point to the bend's x (or y), across, then to the other exit point. Drawn this way; The bend is the control point that shares a coordinate with the first exit point (it is stored under key 0 or 1). All three lines of the sample match its thumbnail.
 
 ## Grid structure (`org.xmind.ui.grid`)
-The central topic is a title above the grid (`customWidth` = title width). Its attached topics are the cells, row by row, in `extended-style` `grid-number-of-columns` columns. Cells: 201x77 px (thumbnail measure), `grid-cell-content-align` `center|top-left`, `grid-cell-fill-pattern`. Floating topics (labels, bars) are positioned relative to the root centre and sit on the cells. Not implemented: sub-topics of cells, `grid.brainstorming.root`, `grid-cell-*` styles other than alignment and border width.
+The central topic is a title above the grid (`customWidth` = title width). Its attached topics are the cells, row by row, in `extended-style` `grid-number-of-columns` columns. Cells: 201x77 px (thumbnail measure), `grid-cell-content-align` `center|top-left`, `grid-cell-fill-pattern`. Floating topics (labels, bars) are positioned relative to the root centre and sit on the cells. Sub-topics of a cell hang to its right. Not implemented: `grid.brainstorming.root`, `grid-cell-*` styles other than alignment and border width.
+
+## Task info of XMind 8 (Projekt Werbung.xmind)
+A converted XMind 8 file keeps tasks as extension `org.xmind.ui.taskInfo` with a list of `{name, content}`: `start-date` (`2015-04-16`), `duration` (`2d`, `2h`), `assigned-to`; progress and priority are markers (`task-start|oct|quarter|3quar|done`, `priority-1..3`). Not shown by Map Weaver yet.
+
+## XMind 8 themes
+`svg:fill: "$none$"` means no fill (ProjectTemplatex.xmind). A table (`spreadsheet`) as a branch of a map is not laid out beside the other branches yet: it overlaps them.
 
 ## Structures XMind knows that we do not lay out
 `logic-chart.right|left` (alias?), `timeline.horizontal.up|down|rtl`, `timeline.sided.horizontal.rtl`, `timeline.vertical.btt`, `timeline.through.vertical.btt`, `timeline.through.symmetric.vertical(.btt)`, `tree.right|left.btt`, `tree.branch-aligned.left|right(.btt)`, `map.unbalanced.symmetric`, `map.floating(.clockwise|.anticlockwise)`, `treetable.righttitle|bottomtitle`, `grid.brainstorming.root`.

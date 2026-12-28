@@ -593,7 +593,9 @@ function squareRoute(rel: Sheet['relationships'][number], c1: Point, c2: Point):
   const raw = rel.extra['lineEndPoints'] as Record<string, RawPoint> | undefined;
   const p0 = controlOffset(raw?.['0']);
   const p1 = controlOffset(raw?.['1']);
-  const k0 = controlOffset(rel.controlPoints?.['0']);
+  // XMind stores the bend under key 0 or 1: it is the control point that shares a coordinate with the first exit point
+  const keys = [controlOffset(rel.controlPoints?.['0']), controlOffset(rel.controlPoints?.['1'])];
+  const k0 = keys.find((k) => k && (Math.abs(k.x - (p0?.x ?? NaN)) < 1 || Math.abs(k.y - (p0?.y ?? NaN)) < 1));
   if (!p0 || !p1 || !k0) return undefined;
   const s = { x: c1.x + p0.x, y: c1.y + p0.y };
   const e = { x: c2.x + p1.x, y: c2.y + p1.y };
@@ -642,6 +644,15 @@ function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SV
   const cp0 = off0 ? { x: c1.x + off0.x, y: c1.y + off0.y } : straight ? c1 : { x: c1.x + d.x * 0.25 + n.x * len * 0.2, y: c1.y + d.y * 0.25 + n.y * len * 0.2 };
   const cp1 = off1 ? { x: c2.x + off1.x, y: c2.y + off1.y } : straight ? c2 : { x: c2.x - d.x * 0.25 + n.x * len * 0.2, y: c2.y - d.y * 0.25 + n.y * len * 0.2 };
   const ends = square ? squareRoute(rel, c1, c2) : undefined;
+  // a route may run beyond the topics: the picture grows to hold it
+  if (ends) {
+    const bb = ctx.layout.bounds;
+    const x0 = Math.min(bb.x, ...ends.map((p) => p.x));
+    const y0 = Math.min(bb.y, ...ends.map((p) => p.y));
+    const x1 = Math.max(bb.x + bb.width, ...ends.map((p) => p.x));
+    const y1 = Math.max(bb.y + bb.height, ...ends.map((p) => p.y));
+    ctx.layout.bounds = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+  }
   const start = ends?.[0] ?? rectEdgePoint(a.rect, straight ? c2 : cp0, 2);
   const end = ends?.[ends.length - 1] ?? rectEdgePoint(b.rect, straight ? c1 : cp1, 2);
   const g = el(ctx.doc, 'g', { class: 'mw-relationship', 'data-rel-id': rel.id });
