@@ -94,7 +94,9 @@ export interface PlacedSummary {
 /** Table of a spreadsheet structure: the renderer draws the header row and the grid lines from it. */
 export interface PlacedGrid {
   /** `tree-table`: only outlined cells; no header row. Default: spreadsheet. */
-  kind?: 'spreadsheet' | 'tree-table';
+  kind?: 'spreadsheet' | 'tree-table' | 'grid';
+  /** Line width of the outlined cells (grid structure, `grid-cell-border-line-width`); default 2. */
+  lineWidth?: number;
   rect: Rect;
   title: Rect;
   /** Title bars of further tables on the same sheet (tables inside another structure). */

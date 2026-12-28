@@ -54,3 +54,37 @@ describe('spreadsheet cells with sub-topics', () => {
     expect(overlappingPairs(result)).toEqual([]);
   });
 });
+
+describe('grid structure', () => {
+  const ext = (n: string): Record<string, unknown> => ({ extensions: [{ provider: 'org.xmind.ui.extended-style', content: { 'grid-number-of-columns': n } }] });
+  const cells = Array.from({ length: 7 }, (_, i) => T(`c${i}`));
+  const root = T('Title', cells, { structureClass: 'org.xmind.ui.grid', extra: ext('3') });
+  const { result, warnings } = layoutSheetWithWarnings(sheetOf(root), options);
+
+  it('is known and has no warnings', () => {
+    expect(warnings).toEqual([]);
+    expect(result.grid?.kind).toBe('grid');
+  });
+
+  it('fills rows left to right in the given number of columns', () => {
+    const at = (i: number) => result.topics.get(`c${i}`)!.rect;
+    expect(at(1).x).toBeGreaterThan(at(0).x);
+    expect(at(3).x).toBe(at(0).x);
+    expect(at(3).y).toBeGreaterThan(at(0).y);
+    expect(result.grid?.lines).toHaveLength(9);
+  });
+
+  it('puts the title above the cells and centres it on the grid', () => {
+    const title = result.topics.get('Title')!.rect;
+    expect(title.y + title.height).toBeCloseTo(result.topics.get('c0')!.rect.y);
+    expect(title.x + title.width / 2).toBeCloseTo(0);
+  });
+
+  it('leaves a floating topic where the file puts it', () => {
+    const f = T('bar', [], { position: { x: 10, y: 100 } });
+    const r = T('Title', cells, { structureClass: 'org.xmind.ui.grid', extra: ext('3') });
+    r.children.detached = [f];
+    const out = layoutSheetWithWarnings(sheetOf(r), options).result.topics.get('bar')!.rect;
+    expect(out.y + out.height / 2).toBeCloseTo(100);
+  });
+});

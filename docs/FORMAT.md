@@ -43,6 +43,13 @@ Detached (floating) topics sit in the root's `children.detached` with `position`
 
 ## Relationship
 Mapped: `id,end1Id,end2Id,title,controlPoints{0,1}{x,y},style`. Extra: `lineEndPoints{0,1}{x,y}`.
+`shape-class` `relationshipShape.angled|zigzag` (Supply Chain Optimization.xmind): `lineEndPoints` are the exit points on the topics' edges (offsets from the topic centres) and `controlPoints[0]` is the bend: the line runs from the exit point to the bend's x (or y), across, then to the other exit point. Drawn this way; a screenshot check of the third line (Start-to-finish) is still open.
+
+## Grid structure (`org.xmind.ui.grid`)
+The central topic is a title above the grid (`customWidth` = title width). Its attached topics are the cells, row by row, in `extended-style` `grid-number-of-columns` columns. Cells: 201x77 px (thumbnail measure), `grid-cell-content-align` `center|top-left`, `grid-cell-fill-pattern`. Floating topics (labels, bars) are positioned relative to the root centre and sit on the cells. Not implemented: sub-topics of cells, `grid.brainstorming.root`, `grid-cell-*` styles other than alignment and border width.
+
+## Structures XMind knows that we do not lay out
+`logic-chart.right|left` (alias?), `timeline.horizontal.up|down|rtl`, `timeline.sided.horizontal.rtl`, `timeline.vertical.btt`, `timeline.through.vertical.btt`, `timeline.through.symmetric.vertical(.btt)`, `tree.right|left.btt`, `tree.branch-aligned.left|right(.btt)`, `map.unbalanced.symmetric`, `map.floating(.clockwise|.anticlockwise)`, `treetable.righttitle|bottomtitle`, `grid.brainstorming.root`.
 
 ## Theme (sheet.theme)
 Role keys (object with `id` + `properties`): `centralTopic, mainTopic, subTopic, calloutTopic, summaryTopic, floatingTopic,
@@ -66,7 +73,7 @@ Dropped: rich HTML notes (plain kept), relationship control points (polar in XML
 unresolved style ids. Tested only with a self-made XML (no real XMind 8 sample on hand).
 
 ## Unknown – needs sample files from XMind 27
-Zones contents, tasks (real key names, Gantt data), callout topics (only the `children.callout` key is assumed), equations,
+Zones contents, tasks (real key names for start/due/priority/progress; only `org.xmind.ui.task {status}` is known), callout topics (only the `children.callout` key is assumed), equations,
 file attachments / link previews / embeds, numbering key names, other structures' extension payloads, `legend`, watermark / dot-grid
 settings, image `width/height` keys, `lineEndPoints` semantics, how XMind treats `titleUnedited` after edits, whether it
 accepts a sheet with no `theme` (we write none for `createEmptyWorkbook`) and a `creator.name` other than "Vana".

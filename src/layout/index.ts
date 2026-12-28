@@ -4,6 +4,7 @@ import type { Sheet, Topic } from '../model/types';
 import { pathOf } from '../model/tree';
 import { LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
 import { BUILTIN_ENGINES, STRUCTURE_DEFS } from './engines';
+import { gridEngine } from './grid';
 import { spreadsheetEngine } from './spreadsheet';
 import { treetableEngine, treetableLeftEngine } from './treetable';
 import { build, flowSpec, place } from './flow';
@@ -17,6 +18,7 @@ export type * from './types';
 
 for (const e of BUILTIN_ENGINES) registerEngine(e);
 registerEngine(spreadsheetEngine);
+registerEngine(gridEngine);
 registerEngine(treetableEngine);
 registerEngine(treetableLeftEngine);
 
@@ -142,7 +144,8 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
     const at = pos ?? { x: node.ext.r + options.hGap * 2 + fn.ext.l, y: floatIndex * (fn.h + options.vGap) };
     floatIndex += 1;
     // a floating topic without text (a circle round a name, a sticker) is drawn on purpose over other topics: leave it where it is
-    const mark = f.title.trim() === '' && !f.children.attached.length;
+    // a floating topic on a grid (label, bar) belongs on its cells
+    const mark = (f.title.trim() === '' && !f.children.attached.length) || (!!pos && ctx.result.grid?.kind === 'grid');
     const y = pos && !mark ? clearOfTopics([...ctx.result.topics.values()].filter((t) => t.role !== 'floating'), at.x, at.y, fn.ext, options.vGap) : at.y;
     place(ctx, fn, at.x, y, node);
   }

@@ -583,6 +583,45 @@ function controlOffset(cp: RawPoint | undefined): Point | undefined {
   return undefined;
 }
 
+/**
+ * Route of an angled or zigzag relationship (XMind: Supply Chain Optimization.xmind): it leaves the first topic at
+ * `lineEndPoints[0]`, turns at the first control point and enters the second topic at `lineEndPoints[1]`. Both end
+ * points sit on a vertical edge (the line runs sideways, then up or down, then sideways) or on a horizontal edge.
+ * Without the stored end points the route is undefined and the normal line is drawn.
+ */
+function squareRoute(rel: Sheet['relationships'][number], c1: Point, c2: Point): Point[] | undefined {
+  const raw = rel.extra['lineEndPoints'] as Record<string, RawPoint> | undefined;
+  const p0 = controlOffset(raw?.['0']);
+  const p1 = controlOffset(raw?.['1']);
+  const k0 = controlOffset(rel.controlPoints?.['0']);
+  if (!p0 || !p1 || !k0) return undefined;
+  const s = { x: c1.x + p0.x, y: c1.y + p0.y };
+  const e = { x: c2.x + p1.x, y: c2.y + p1.y };
+  const bend = { x: c1.x + k0.x, y: c1.y + k0.y };
+  // an exit point whose offset equals the bend's on one axis leaves along that axis, any other along the other one
+  const sideways = Math.abs(p0.y - k0.y) < 1;
+  const route = sideways
+    ? [s, { x: bend.x, y: s.y }, { x: bend.x, y: e.y }, e]
+    : [s, { x: s.x, y: bend.y }, { x: e.x, y: bend.y }, e];
+  // zero-length segments (the bend lies on an end point) would give the arrow heads no direction
+  const clean = route.filter((p, i) => i === 0 || Math.hypot(p.x - (route[i - 1] as Point).x, p.y - (route[i - 1] as Point).y) > 0.5);
+  return clean.length >= 2 ? clean : undefined;
+}
+
+/** The point at fraction `t` of a polyline's length. */
+function alongPolyline(pts: Point[], t: number): Point {
+  const lens = pts.slice(1).map((p, i) => Math.hypot(p.x - (pts[i] as Point).x, p.y - (pts[i] as Point).y));
+  let rest = lens.reduce((a, b) => a + b, 0) * t;
+  for (let i = 0; i < lens.length; i++) {
+    const l = lens[i] as number;
+    const a = pts[i] as Point;
+    const b = pts[i + 1] as Point;
+    if (rest <= l || i === lens.length - 1) return l ? { x: a.x + ((b.x - a.x) * rest) / l, y: a.y + ((b.y - a.y) * rest) / l } : a;
+    rest -= l;
+  }
+  return pts[0] as Point;
+}
+
 function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SVGGElement | undefined {
   const a = ctx.layout.topics.get(rel.end1Id);
   const b = ctx.layout.topics.get(rel.end2Id);
@@ -597,15 +636,18 @@ function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SV
   const n = { x: -d.y / len, y: d.x / len };
   const off0 = controlOffset(rel.controlPoints?.['0']);
   const off1 = controlOffset(rel.controlPoints?.['1']);
-  const straight = (props['shape-class'] ?? '').toLowerCase().includes('straight');
+  const shapeClass = (props['shape-class'] ?? '').toLowerCase();
+  const straight = shapeClass.includes('straight');
+  const square = /angled|zigzag/.test(shapeClass);
   const cp0 = off0 ? { x: c1.x + off0.x, y: c1.y + off0.y } : straight ? c1 : { x: c1.x + d.x * 0.25 + n.x * len * 0.2, y: c1.y + d.y * 0.25 + n.y * len * 0.2 };
   const cp1 = off1 ? { x: c2.x + off1.x, y: c2.y + off1.y } : straight ? c2 : { x: c2.x - d.x * 0.25 + n.x * len * 0.2, y: c2.y - d.y * 0.25 + n.y * len * 0.2 };
-  const start = rectEdgePoint(a.rect, straight ? c2 : cp0, 2);
-  const end = rectEdgePoint(b.rect, straight ? c1 : cp1, 2);
+  const ends = square ? squareRoute(rel, c1, c2) : undefined;
+  const start = ends?.[0] ?? rectEdgePoint(a.rect, straight ? c2 : cp0, 2);
+  const end = ends?.[ends.length - 1] ?? rectEdgePoint(b.rect, straight ? c1 : cp1, 2);
   const g = el(ctx.doc, 'g', { class: 'mw-relationship', 'data-rel-id': rel.id });
   const path = el(ctx.doc, 'path', {
     class: 'mw-rel-line',
-    d: straight ? `M${start.x} ${start.y}L${end.x} ${end.y}` : `M${start.x} ${start.y}C${cp0.x} ${cp0.y} ${cp1.x} ${cp1.y} ${end.x} ${end.y}`,
+    d: ends ? polylinePath(ends, 0) : straight ? `M${start.x} ${start.y}L${end.x} ${end.y}` : `M${start.x} ${start.y}C${cp0.x} ${cp0.y} ${cp1.x} ${cp1.y} ${end.x} ${end.y}`,
     fill: 'none',
     'stroke-linecap': 'round',
   });
@@ -616,8 +658,8 @@ function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SV
     g.appendChild(hit);
   }
   const heads: Array<[string | undefined, Point, Point]> = [
-    [props['arrow-end-class'], end, straight ? start : cp1],
-    [props['arrow-begin-class'], start, straight ? end : cp0],
+    [props['arrow-end-class'], end, ends ? (ends[ends.length - 2] as Point) : straight ? start : cp1],
+    [props['arrow-begin-class'], start, ends ? (ends[1] as Point) : straight ? end : cp0],
   ];
   for (const [kind, tip, from] of heads) {
     const ah = arrowHead(kind ?? '', tip, Math.atan2(tip.y - from.y, tip.x - from.x), 9 + width * 2);
@@ -628,7 +670,7 @@ function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SV
     g.appendChild(e);
   }
   if (rel.title) {
-    const at = (t: number): Point => (straight ? { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t } : cubicAt(start, cp0, cp1, end, t));
+    const at = (t: number): Point => (ends ? alongPolyline(ends, t) : straight ? { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t } : cubicAt(start, cp0, cp1, end, t));
     // The title sits at the middle of the line. When that spot is covered by a topic (our topic sizes differ a
     // little from XMind's), slide it along the line to the nearest free spot instead of drawing over the topic.
     const size = toPx(pick([props], 'fo:font-size'), 13);
@@ -706,7 +748,7 @@ function drawGrid(ctx: DrawCtx): SVGGElement | undefined {
   const cell = (r: Rect, fill: string | null, text?: string, stroke: string = base, hand = false): void => {
     const rect = hand
       ? el(doc, 'path', { d: handDrawnRect(r), 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
-      : el(doc, 'rect', { x: r.x, y: r.y, width: r.width, height: r.height, 'stroke-width': 2 });
+      : el(doc, 'rect', { x: r.x, y: r.y, width: r.width, height: r.height, 'stroke-width': grid.lineWidth ?? 2 });
     paint(rect, 'fill', fill ?? 'none');
     paint(rect, 'stroke', stroke);
     g.appendChild(rect);
@@ -716,7 +758,8 @@ function drawGrid(ctx: DrawCtx): SVGGElement | undefined {
     t.textContent = text;
     g.appendChild(t);
   };
-  cell(grid.title, null, undefined, lineColour(grid.titleOwner), handOf(grid.titleOwner));
+  // a grid's title has no outline of its own
+  if (grid.kind !== 'grid') cell(grid.title, null, undefined, lineColour(grid.titleOwner), handOf(grid.titleOwner));
   (grid.moreTitles ?? []).forEach((t, i) => cell(t, null, undefined, lineColour(grid.moreTitleOwners?.[i]), handOf(grid.moreTitleOwners?.[i])));
   // a header in the colour of its lines would melt into the title bar: XMind's default lines are black
   const headLine = base.toLowerCase() === head.toLowerCase() ? '#000000' : base;
