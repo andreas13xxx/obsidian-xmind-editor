@@ -16,14 +16,14 @@
     "check:release": "node scripts/check-release.mjs"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "builtin-modules": "^4.0.0",
-    "esbuild": "^0.24.0",
-    "jsdom": "^25.0.0",
+    "@types/node": "^26.6.12",
+    "builtin-modules": "^5.5.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0",
     "obsidian": "latest",
     "tslib": "^2.8.0",
-    "typescript": "^5.6.0",
-    "vitest": "^2.1.0"
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "fflate": "^0.8.2"
