@@ -24,6 +24,8 @@ export interface InternalContext extends LayoutContext {
   /** "Align by level": widest topic seen per level and side (first pass) and the widths to apply (second pass). */
   readonly levelSeen: Map<string, number>;
   levelFixed?: Map<string, number>;
+  /** Extra space between the central topic of an org chart and its main topics (the theme draws a diagonal "fold" there). */
+  orgRootGap?: number;
 }
 
 export const DEFAULT_STRUCTURE = 'org.xmind.ui.map.unbalanced';

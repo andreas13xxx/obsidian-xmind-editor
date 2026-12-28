@@ -411,6 +411,18 @@ function parentFontSize(env: StyleEnv, topic: Topic): string | undefined {
   return isSet(v) ? v : undefined;
 }
 
+/** True when the topic lies below a floating (detached) topic. */
+function floatingAncestor(env: StyleEnv, topic: Topic): boolean {
+  let t: Topic = topic;
+  for (let guard = 0; guard < 50; guard++) {
+    const p = env.index.parent.get(t.id);
+    if (!p) return false;
+    if (p.children.detached.includes(t)) return true;
+    t = p;
+  }
+  return false;
+}
+
 function rootOf(env: StyleEnv, topic: Topic): Topic | undefined {
   let t: Topic | undefined = topic;
   for (let guard = 0; t && guard < 50; guard++) {
@@ -520,7 +532,11 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   let lineColorRaw = pick(layers, 'line-color'); // "inherited" falls through to the branch colours or the central topic's line below
   if (!lineColorRaw) {
     if (colors && branch >= 0) lineColorRaw = colors[branch % colors.length];
-    else lineColorRaw = themeRole === undefined ? undefined : env.theme?.roles[ROLE_KEY.central]?.properties['line-color'];
+    else {
+      // the branches under a floating topic take the floating topic's own line colour (Weekly Schedule.xmind)
+      const floatLine = floatingAncestor(env, topic) ? env.theme?.roles[ROLE_KEY.floating]?.properties['line-color'] : undefined;
+      lineColorRaw = floatLine && floatLine !== 'inherited' ? floatLine : themeRole === undefined ? undefined : env.theme?.roles[ROLE_KEY.central]?.properties['line-color'];
+    }
   }
   const lineColor = lineColorRaw && lineColorRaw !== 'inherited' ? normColor(lineColorRaw) : p.accent;
   const patternRaw = (get('line-pattern') ?? 'solid').toLowerCase();
@@ -537,11 +553,15 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   if (underlined) {
     // XMind draws underline shapes in the branch line colour and width; a border width of 0 does not hide them.
     if (!Number.isFinite(borderWidth) || borderWidth <= 0) borderWidth = lineWidth;
+  } else if (!Number.isFinite(borderWidth) && role === 'sub' && topic.style?.properties['shape-class'] && shape !== 'roundedRect') {
+    // a sub topic the author gave its own closed shape is outlined in the branch colour and width (Weekly Schedule.xmind circles)
+    borderWidth = lineWidth;
   } else if (!Number.isFinite(borderWidth)) borderWidth = role === 'main' || role === 'floating' || role === 'callout' || role === 'summary' ? 1.5 : 0;
   // a main topic of a multi-colour theme takes its branch colour for the border (Fisch.xmind timeline, XMind screenshot)
   const bcInherits = layers.some((l) => l?.['border-line-color'] === 'inherited');
   const branchBorder = (role === 'main' || (role === 'sub' && bcInherits)) && colors !== undefined && branch >= 0;
-  const borderColor = borderWidth > 0 ? (bcRaw ? normColor(bcRaw) : underlined || branchBorder ? lineColor : role === 'main' ? p.accent : p.border) : null;
+  const ownShapeBorder = role === 'sub' && !bwRaw && !underlined && borderWidth > 0;
+  const borderColor = borderWidth > 0 ? (bcRaw ? normColor(bcRaw) : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' ? p.accent : p.border) : null;
 
   const lc = get('line-class');
 

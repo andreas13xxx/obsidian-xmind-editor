@@ -326,7 +326,7 @@ export function build(
         treeOf(node, spec.dir, hGap, siblingGap(node, vGap));
         break;
       case 'org':
-        orgOf(node, spec.dir, hGap, siblingGap(node, vGap));
+        orgOf(node, spec.dir, hGap + (depth === 0 ? ((ctx as Partial<InternalContext>).orgRootGap ?? 0) : 0), siblingGap(node, vGap));
         break;
       case 'fishbone':
         // only the head gets bones; deeper topics hang their children beside them as a column
