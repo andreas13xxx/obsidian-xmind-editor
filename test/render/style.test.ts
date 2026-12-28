@@ -116,3 +116,38 @@ describe('a theme that only sets the map', () => {
     expect(resolveTopicStyle(wb, sheet, root, 'central', false).lineClass).toBe('curve');
   });
 });
+
+describe('XMind 27 colour themes (no skeleton)', () => {
+  it('picks the text colour like XMind: white up to a luminance of .3', async () => {
+    const { contrastOn } = await import('../../src/render/style');
+    for (const c of ['#F9423A', '#EB4758', '#E46D57', '#233ED9', '#C9184A', '#579360']) expect(contrastOn(c), c).toBe('#ffffff');
+    for (const c of ['#FF6B6B', '#FF9F69', '#00BC7B', '#F2B807', '#FFB3C1', '#B6AD90']) expect(contrastOn(c), c).toBe('#1f1f1f');
+  });
+
+  it('draws the default skeleton: borderless main topics, underlined and tinted sub-topics', async () => {
+    const { XMIND_COLOR_THEMES } = await import('../../src/features/xmind-color-themes');
+    const { hasSkeleton, createTopic } = await import('../../src/model/types');
+    const dawn = XMIND_COLOR_THEMES[0]!.theme;
+    expect(hasSkeleton(dawn)).toBe(false);
+    const root = createTopic('root', { id: 'root' });
+    const main = createTopic('a', { id: 'a' });
+    const sub = createTopic('a1', { id: 'a1' });
+    const deep = createTopic('a11', { id: 'a11' });
+    sub.children.attached = [deep];
+    main.children.attached = [sub];
+    root.children.attached = [main];
+    const sheet = { id: 's', title: 's', rootTopic: root, relationships: [], zones: [], extra: {}, theme: dawn };
+    const wb = { sheets: [sheet], attachments: new Map(), extra: {} } as never;
+    const m = resolveTopicStyle(wb, sheet, main, 'main', false);
+    expect(m.borderWidth).toBe(0);
+    expect(m.fill?.toLowerCase()).toBe('#ff6b6b');
+    expect(m.textColor).toBe('#1f1f1f');
+    for (const t of [sub, deep]) {
+      const s = resolveTopicStyle(wb, sheet, t, 'sub', false);
+      expect(s.shape).toBe('underline');
+      expect(s.filledUnderline).toBe(true);
+      expect(s.borderColor?.toLowerCase()).toBe('#ff6b6b');
+    }
+    expect(resolveTopicStyle(wb, sheet, root, 'central', false).fontWeight).toBe('bold');
+  });
+});

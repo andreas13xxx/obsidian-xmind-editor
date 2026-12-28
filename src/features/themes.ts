@@ -1,4 +1,5 @@
 import type { Theme } from '../model/index';
+import { XMIND_COLOR_THEMES } from './xmind-color-themes';
 
 /** Built-in themes of the picker. Every theme is a plain XMind theme: colours of the branches, background and one style per role. */
 export interface ThemePreset {
@@ -46,5 +47,6 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
   build({ id: 'fresh', label: 'Fresh', bg: '#ffffff', branches: '#00BC7B #486AFF #F3D321 #F6A04D #F9423A #4D49BE', ink: '#00BC7B', central: { fill: '#00BC7B', text: '#ffffff', shape: 'ellipse' }, main: { text: '#ffffff', shape: 'roundedRect' }, sub: { text: '#222222' }, font: 'Helvetica Neue' }),
   build({ id: 'pastel', label: 'Pastel', bg: '#fdf8f0', branches: '#E6A5A5 #A5C8E6 #B5E6A5 #E6D6A5 #C9A5E6 #A5E6D9', ink: '#9a7b7b', central: { fill: '#7a6f9b', text: '#ffffff', shape: 'roundedRect' }, main: { text: '#3a3a3a', shape: 'roundedRect' }, sub: { text: '#3a3a3a' }, font: 'Georgia' }),
   build({ id: 'dark', label: 'Dark', bg: '#1f2933', branches: '#F9A826 #52CC83 #4D86DB #E4572E #C77DFF #2EC4B6', ink: '#cbd2d9', central: { fill: '#F9A826', text: '#1f2933', shape: 'roundedRect' }, main: { text: '#1f2933', shape: 'roundedRect' }, sub: { text: '#f5f7fa' }, font: 'Helvetica Neue' }),
+  ...XMIND_COLOR_THEMES,
   build({ id: 'mono', label: 'Mono', bg: '#ffffff', branches: '#222222 #555555 #888888 #333333 #666666 #999999', ink: '#222222', central: { fill: '#222222', text: '#ffffff', shape: 'rect' }, main: { text: '#ffffff', shape: 'rect' }, sub: { text: '#222222' }, font: 'Arial' }),
 ];

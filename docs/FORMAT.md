@@ -52,6 +52,9 @@ Without a theme XMind 27 draws sub-topics as text on an underline. All 58 `topic
 Branch line classes `arrowedCurve`, `brace`, `timeline` and `none` are drawn by XMind 27 as one straight line to the middle of the child's underline.
 A grid without `grid-number-of-columns` is about square: ceil(sqrt(cells)) columns. `grid.brainstorming.root` does not show its central topic.
 
+## Colour themes (XMind 27, Pruefungen-Test.xmind sheets "Theme 1" to "Theme 6")
+An XMind 27 colour theme (`colorThemeId` such as `Dawn-#ffffff-MULTI_LINE_COLORS`) sets colours only: `map` (`svg:fill`, `multi-line-colors`, `color-list`), the central topic's fill and line colour, and `inherited` for main and sub topics. With no `shape-class` or `line-class` XMind draws its default skeleton: main topics in the branch colour without a border, every sub-topic level as a tinted box on an underline in the branch colour, curves from the centre, rounded elbows below, a bold central topic. Text on a fill is dark above a relative luminance (WCAG) of .3, else white. The six themes of the sample are built in as presets.
+
 ## Summary and boundary (XMind 27 screenshots, Beziehungen-Test.xmind)
 Summaries without a theme: teal bracket; the summary topic is a teal box with white text. Shapes drawn: `round`, `square`, `angle` (chevron), `curly` (brace), `straight`; `bracket`, `fold`, `sharp` are drawn broken by XMind (we draw them round).
 Boundaries without a theme: teal dashed outline, teal fill at 20%, a teal title tab at the top left whose text wraps to the boundary width. Shapes: `roundedRect`, `rect`, `cross` (crop marks), `roundedPolygon` (larger radius), `scallops`, `waves`, `tension` (wavy edges); `focus`, `newboundary`, `polygon` look like `rect`.

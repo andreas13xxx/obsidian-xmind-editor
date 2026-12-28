@@ -1,6 +1,6 @@
 import type { TopicRole } from '../layout/types';
 import type { Sheet, StyleProps, Theme, Topic, Workbook } from '../model/types';
-import { hasTopicTheme } from '../model/types';
+import { hasSkeleton, hasTopicTheme } from '../model/types';
 
 /** Line patterns XMind 27 draws (`line-pattern`, `border-line-pattern`); hand-drawn variants map to their base pattern. */
 export type LinePattern = 'solid' | 'dashed' | 'dotted' | 'dash-dot' | 'dash-dot-dot';
@@ -263,9 +263,14 @@ export function isDarkColor(c: string): boolean {
 export function contrastOn(bg: string): string | undefined {
   const p = parseColor(bg);
   if (!p) return undefined;
-  const lum = (0.299 * p.r + 0.587 * p.g + 0.114 * p.b) / 255;
-  // XMind puts white text on mid-bright fills such as coral #E46D57 (luminance .56; Supply Chain Optimization.xmind) and dark text on yellow #FFC947 (.80)
-  return lum > 0.6 ? '#1f1f1f' : '#ffffff';
+  // relative luminance (WCAG). XMind 27 writes white on #E46D57 (.28), #F9423A (.24), #EB4758 (.23) and dark text on
+  // #FF6B6B (.33), #00BC7B (.37), #FFC947 (.62): the line lies at .3 (Pruefungen-Test.xmind colour themes)
+  const lin = (c: number): number => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const L = 0.2126 * lin(p.r) + 0.7152 * lin(p.g) + 0.0722 * lin(p.b);
+  return L > 0.3 ? '#1f1f1f' : '#ffffff';
 }
 
 /**
@@ -543,7 +548,10 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   const autoFloat = role === 'floating' && env.index.floatingAuto.has(topic.id) && !ownFill && !noFill && branchColors(env.index.map) !== undefined;
   const inTable = rootOf(env, topic)?.structureClass?.includes('treetable') === true;
   const tinted = !autoFloat && !inTable && !(fillInherits && toWidth(get('border-line-width'), 0) > 0) && role === 'sub' && noFill && !fillRaw && (env.index.depth.get(topic.id) ?? 0) === 2 && branchColors(env.index.map) !== undefined && (env.index.branch.get(topic.id) ?? -1) >= 0 && !topic.style?.properties['fill-pattern'];
-  const tintedInherited = !autoFloat && !inTable && role === 'sub' && fillInherits && !noFill && (env.index.depth.get(topic.id) ?? 0) === 2 && (env.index.branch.get(topic.id) ?? -1) >= 0;
+  // a colour theme without a skeleton tints every level below the main topics (XMind 27 screenshots)
+  const plainSkeleton = !hasSkeleton(env.theme);
+  const subDepth = env.index.depth.get(topic.id) ?? 0;
+  const tintedInherited = !autoFloat && !inTable && role === 'sub' && fillInherits && !noFill && (subDepth === 2 || (plainSkeleton && subDepth > 2)) && (env.index.branch.get(topic.id) ?? -1) >= 0;
   if (tinted || tintedInherited) {
     // "multi line colours": the topics right below a main topic carry a light tint of the branch colour (seen in XMind)
     const colors = branchColors(env.index.map) as string[];
@@ -587,7 +595,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   let textColor: string;
   if (colorRaw) textColor = normColor(colorRaw);
   // main topics coloured by branch write in the map background colour when that stands out (Raumschiff: navy on lime, orange, pink)
-  else if (fillInherits && role === 'main' && fill && layers.some((l) => l?.['fo:color'] === 'inherited') && standsOut(env.index.map['svg:fill'] ?? '', fill)) textColor = normColor(env.index.map['svg:fill'] as string);
+  else if (fillInherits && role === 'main' && fill && !plainSkeleton && layers.some((l) => l?.['fo:color'] === 'inherited') && standsOut(env.index.map['svg:fill'] ?? '', fill)) textColor = normColor(env.index.map['svg:fill'] as string);
   // a theme with fill-pattern "none" and a fill colour writes its text in that colour (Einkaufsliste: cream text on blue-grey)
   // (only when that colour stands out from the map background: Notizen has a pale grey fill on a pale background and dark text)
   else if (get('fill-pattern') === 'none' && isSet(fillRaw) && fillRaw !== 'none' && standsOut(normColor(fillRaw), env.index.map['svg:fill'])) textColor = normColor(fillRaw);
@@ -621,7 +629,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   const depthOf = env.index.depth.get(topic.id) ?? 0;
   const inBrainstorm = (headClass === 'org.xmind.ui.grid.brainstorming.root' && depthOf >= 3) || (headClass === 'org.xmind.ui.grid' && depthOf >= 2) || (!!headClass && /\.timeline\.(sided\.)?horizontal(\.rtl)?$/.test(headClass) && depthOf >= 2);
   // XMind 27 without a theme draws sub-topics as text on an underline (every screenshot of the test files)
-  const themelessSub = role === 'sub' && !hasTopicTheme(env.theme);
+  const themelessSub = role === 'sub' && plainSkeleton;
   const shape = shapeKind(get('shape-class')) ?? (inBrainstorm || themelessSub ? 'underline' : 'roundedRect');
   const underlined = shape === 'underline' || shape === 'doubleUnderline';
   const bwRaw = get('border-line-width');
@@ -634,12 +642,17 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   } else if (!Number.isFinite(borderWidth) && role === 'sub' && topic.style?.properties['shape-class'] && shape !== 'roundedRect') {
     // a sub topic the author gave its own closed shape is outlined in the branch colour and width (Weekly Schedule.xmind circles)
     borderWidth = lineWidth;
-  } else if (!Number.isFinite(borderWidth)) borderWidth = role === 'main' || role === 'floating' || role === 'callout' || role === 'summary' ? 1.5 : 0;
+  } else if (!Number.isFinite(borderWidth)) {
+    // XMind's default skeleton under a colour theme: main topics coloured by branch have no border
+    const branchFilled = role === 'main' && fillInherits && plainSkeleton && hasTopicTheme(env.theme);
+    borderWidth = !branchFilled && (role === 'main' || role === 'floating' || role === 'callout' || role === 'summary') ? 1.5 : 0;
+  }
   // a main topic of a multi-colour theme takes its branch colour for the border (Fisch.xmind timeline, XMind screenshot)
   const bcInherits = layers.some((l) => l?.['border-line-color'] === 'inherited');
   const branchBorder = (role === 'main' || (role === 'sub' && bcInherits)) && colors !== undefined && branch >= 0;
   const ownShapeBorder = role === 'sub' && !bwRaw && !underlined && borderWidth > 0;
-  const borderColor = borderWidth > 0 ? (bcRaw ? normColor(bcRaw) : role === 'summary' && !themeRole ? '#0a4f48' : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' ? p.line : p.border) : null;
+  // an underline of XMind's default skeleton takes the branch colour, whatever the central topic's border says
+  const borderColor = borderWidth > 0 ? (underlined && plainSkeleton && hasTopicTheme(env.theme) ? lineColor : bcRaw ? normColor(bcRaw) : role === 'summary' && !themeRole ? '#0a4f48' : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' ? p.line : p.border) : null;
 
   const lc = get('line-class');
 
@@ -648,7 +661,8 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
     textColor,
     fontFamily: family ? `${family}, ${env.baseFont}` : env.baseFont,
     fontSize: toPx(get('fo:font-size') ?? (role === 'callout' ? parentFontSize(env, topic) : undefined), fontSizeDefault),
-    fontWeight: normWeight(get('fo:font-weight')),
+    // XMind's default skeleton writes the central topic bold (screenshots with and without a colour theme)
+    fontWeight: normWeight(get('fo:font-weight') ?? (role === 'central' && plainSkeleton ? 'bold' : undefined)),
     fontStyle: get('fo:font-style') === 'italic' ? 'italic' : 'normal',
     textDecoration: normDecoration(get('fo:text-decoration')),
     textTransform: get('fo:text-transform') ?? 'manual',
@@ -663,14 +677,14 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
     patternNone: patternRaw === 'none',
     handDrawn,
     // a map without any theme is drawn like XMind's default look: curves from the central topic, rounded elbows below it
-    lineClass: lc ? (lc.split('.').pop() ?? lc) : !hasTopicTheme(env.theme) && (role === 'central' || role === 'main' || role === 'sub') ? (role === 'central' ? 'curve' : 'roundedElbow') : undefined,
+    lineClass: lc ? (lc.split('.').pop() ?? lc) : plainSkeleton && (role === 'central' || role === 'main' || role === 'sub') ? (role === 'central' ? 'curve' : 'roundedElbow') : undefined,
     arrowBegin: get('arrow-begin-class') ?? 'none',
     arrowEnd: get('arrow-end-class') ?? inheritedProp(env, topic, 'arrow-end-class') ?? 'none',
     arrowEndSet: get('arrow-end-class') !== undefined,
     tapered: (env.index.map['line-tapered'] ?? 'none') === 'tapered' || get('line-tapered') === 'tapered',
     // an explicit border colour wins (XMind 27, Pruefungen-Test.xmind: blue brackets on a pale fill); else the theme fill, else the line
     shapeColor: isSet(bcRaw) ? normColor(bcRaw) : fillRaw && fillRaw !== 'none' && (parseColor(fillRaw)?.a ?? 1) > 0 ? normColor(fillRaw) : lineColor,
-    filledUnderline: underlined && fill !== null && (['crossing', 'hachure'].includes(get('fill-pattern') ?? '') || (isSet(ownFill) && ownFill !== 'none' && topic.style?.properties['fill-pattern'] !== 'none')),
+    filledUnderline: underlined && fill !== null && (['crossing', 'hachure'].includes(get('fill-pattern') ?? '') || ((tinted || tintedInherited) && plainSkeleton) || (isSet(ownFill) && ownFill !== 'none' && topic.style?.properties['fill-pattern'] !== 'none')),
     opacity: Number(get('svg:opacity') ?? 1) || 1,
   };
 }
