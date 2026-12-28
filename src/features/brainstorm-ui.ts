@@ -100,7 +100,7 @@ export function openBrainstormUi(o: BrainstormUiOptions): BrainstormUiHandle {
   let pendingText = '';
   const offIdea = session.onIdea((id, level) => {
     const li = list.createEl('li', { cls: 'mw-brainstorm-item', text: pendingText });
-    li.setCssProps({ 'margin-left': `${level * 16}px` });
+    li.setCssProps({ '--mw-indent': String(level) });
     list.prepend(li);
     paint();
     o.onIdea(id);
