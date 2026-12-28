@@ -214,6 +214,23 @@ export function titleRuns(topic: Topic, style: ResolvedStyle): Array<{ run: Run;
 }
 
 /** The one place that decides how big a topic is and where its parts sit. Both measure and draw use it. */
+/** Share of the tasks below `topic` that are done; undefined when no topic below it is a task. */
+function subTaskProgress(topic: Topic): number | undefined {
+  let total = 0;
+  let done = 0;
+  const visit = (t: Topic): void => {
+    for (const c of t.children.attached) {
+      if (c.task?.status !== undefined) {
+        total += 1;
+        if (c.task.status === 'done') done += 1;
+      }
+      visit(c);
+    }
+  };
+  visit(topic);
+  return total ? done / total : undefined;
+}
+
 export function layoutContent(input: ContentInput, width: TextWidthFn): ContentLayout {
   const { topic, role, style } = input;
   const [padX0, padY0] = PAD[role];
@@ -241,11 +258,15 @@ export function layoutContent(input: ContentInput, width: TextWidthFn): ContentL
   // XMind 27 tasks carry `status` ("todo" | "done"); older ones a numeric progress.
   const hasTaskMarker = topic.markers.some((m) => m.markerId.startsWith('task-'));
   if (!hasTaskMarker) {
-    if (topic.task?.status !== undefined && topic.task.progress === undefined) {
-      // Observed in XMind thumbnails: main topics (and the central one) get a circle, subtopics a rounded square.
-      // shortcut: the rule follows the role; XMind may derive it from the theme, not verified.
-      const round = role !== 'sub';
-      markerSpecs.unshift({ x: 0, y: 0, size: Math.round(style.fontSize * (round ? 1.05 : 0.8)), id: undefined, checkbox: { shape: round ? 'circle' : 'square', done: topic.task.status === 'done' } });
+    const derived = topic.task?.status !== undefined && topic.task.progress === undefined ? subTaskProgress(topic) : undefined;
+    if (derived !== undefined) {
+      // a task with sub-tasks shows how many of them are done (XMind 27: 1 of 2 done is a half circle)
+      markerSpecs.unshift({ x: 0, y: 0, size: ICON, id: undefined, progress: derived });
+    } else if (topic.task?.status !== undefined && topic.task.progress === undefined) {
+      // Observed in XMind: a main (or central) topic without a box (underline shapes) gets a circle; boxed main topics
+      // and all subtopics get a rounded square. shortcut: derived from these samples, not from XMind's own rule.
+      const round = role !== 'sub' && (style.shape === 'underline' || style.shape === 'doubleUnderline');
+      markerSpecs.unshift({ x: 0, y: 0, size: Math.round(style.fontSize * (role !== 'sub' ? 1.05 : 0.8)), id: undefined, checkbox: { shape: round ? 'circle' : 'square', done: topic.task.status === 'done' } });
     } else if (topic.task?.progress !== undefined) markerSpecs.unshift({ x: 0, y: 0, size: ICON, id: undefined, progress: topic.task.progress });
   }
   const inds = indicatorsOf(topic);

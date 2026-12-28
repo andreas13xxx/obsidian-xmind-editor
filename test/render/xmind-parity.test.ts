@@ -80,18 +80,25 @@ function renderOne(topic: ReturnType<typeof createTopic>, role: 'central' | 'mai
 }
 
 describe('task status', () => {
-  it('draws a circle on main topics and a rounded square on subtopics; done is filled with a check', () => {
+  it('draws a rounded square on boxed topics; done is filled with a check', () => {
     const todoMain = renderOne(createTopic('m', { task: { status: 'todo', extra: {} } }), 'main').el;
-    expect(todoMain.querySelector('.mw-task-todo circle')).not.toBeNull();
+    expect(todoMain.querySelector('.mw-task-todo rect')).not.toBeNull();
     const todoSub = renderOne(createTopic('s', { task: { status: 'todo', extra: {} } }), 'sub').el;
     expect(todoSub.querySelector('.mw-task-todo rect')).not.toBeNull();
     expect(todoSub.querySelector('.mw-task-todo circle')).toBeNull();
     const done = renderOne(createTopic('s', { task: { status: 'done', extra: {} } }), 'sub').el;
     expect(done.querySelector('.mw-task-done path')).not.toBeNull();
   });
+  it('shows the share of finished sub-tasks on a task that has some', () => {
+    const task = (status: string) => ({ status, extra: {} });
+    const children = { ...createTopic('x').children, attached: [createTopic('a', { task: task('done') }), createTopic('b', { task: task('todo') })] };
+    const c = content('p', 'main', fakeWidth, { task: task('todo'), children });
+    expect(c.markers[0]?.progress).toBe(0.5);
+    expect(c.markers[0]?.checkbox).toBeUndefined();
+  });
   it('sits between the number and the title', () => {
     const c = content('t', 'main', fakeWidth, { task: { status: 'todo', extra: {} } });
-    expect(c.markers[0]?.checkbox?.shape).toBe('circle');
+    expect(c.markers[0]?.checkbox?.shape).toBe('square');
     const withNum = layoutContent({ topic: createTopic('t', { task: { status: 'todo', extra: {} } }), role: 'main', style: resolveTopicStyle(emptyWorkbook(makeSheet(createTopic('x'))), makeSheet(createTopic('x')), createTopic('t'), 'main', false), numbering: '1.' }, fakeWidth);
     expect(withNum.numbering!.x).toBeLessThan(withNum.markers[0]!.x);
     expect(withNum.markers[0]!.x).toBeLessThan(withNum.lines[0]!.x);
