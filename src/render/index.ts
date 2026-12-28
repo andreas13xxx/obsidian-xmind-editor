@@ -1,0 +1,989 @@
+import { SPREADSHEET_ID, spreadsheetColumns } from '../layout/spreadsheet';
+import type { ConnectorShape, LayoutResult, MeasureFn, MeasureOpts, PlacedTopic, Rect, Size, TopicRole } from '../layout/types';
+import type { Point, Sheet, StyleProps, Topic, Workbook } from '../model/types';
+import { type TextWidthFn, DEFAULT_IMAGE, ICON, imageFit, layoutContent } from './content';
+import { LEGEND_HEAD, LEGEND_ROW, LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
+import { drawIcon, indicatorIcon, markerIcon, progressIcon } from './icons';
+import { arrowHead, connectorPath, cubicAt, dashFor, handDrawnRect, polylinePath, rectEdgePoint, roundedRectPath, shapePath, taperedPath } from './shapes';
+import {
+  type Palette,
+  type SheetIndex,
+  type StyleEnv,
+  buildSheetIndex,
+  contrastOn,
+  isDarkColor,
+  isSet,
+  livePalette,
+  normColor,
+  pick,
+  resolveLineStyle,
+  applyTextTransform,
+  resolveStyle,
+  staticPalette,
+  toPx,
+  toWidth,
+} from './style';
+import { SVG_NS, bytesToBase64, el, imageSize, mimeOf, paint, titleEl } from './svg';
+import type { RenderOptions, SheetRenderer } from './types';
+
+export type { RenderOptions, SheetRenderer } from './types';
+export { resolveTopicStyle, type ResolvedStyle, type ShapeKind } from './style';
+export { connectorPath } from './shapes';
+export { markerIcon, progressIcon } from './icons';
+
+const FALLBACK_FONT = 'sans-serif';
+
+/** Extra renderer API beyond the contract (measure needs the sheet's theme to use the same fonts as drawing). */
+export interface SheetRendererEx extends SheetRenderer {
+  /**
+   * Gives `measure` the theme, numbering and image resolver of the sheet, without drawing.
+   * Call before `layoutSheet` after model edits; `render` calls it itself.
+   */
+  prepare(wb: Workbook, sheet: Sheet, options: Pick<RenderOptions, 'resolveResource' | 'dark'>): void;
+}
+
+export interface RendererOptions {
+  /** Test seam / custom measurer: width in px of `text` set in the CSS font `font`. */
+  measureText?: TextWidthFn;
+}
+
+// ---------------------------------------------------------------------------------------------
+// text measurement
+
+let warnedNoCanvas = false;
+
+export function createTextWidth(doc: Document): TextWidthFn {
+  type Ctx = { font: string; measureText(t: string): { width: number } };
+  let ctx: Ctx | null | undefined;
+  const get = (): Ctx | null => {
+    if (ctx !== undefined) return ctx;
+    try {
+      ctx =
+        typeof OffscreenCanvas !== 'undefined'
+          ? (new OffscreenCanvas(1, 1).getContext('2d') as Ctx | null)
+          : (doc.createElement('canvas').getContext('2d') as Ctx | null);
+    } catch (e) {
+      console.error('[map-weaver] canvas text measurement unavailable', e);
+      ctx = null;
+    }
+    return ctx ?? null;
+  };
+  const cache = new Map<string, number>();
+  return (text, font) => {
+    const key = `${font}|${text}`;
+    const hit = cache.get(key);
+    if (hit !== undefined) return hit;
+    const c = get();
+    let w: number;
+    if (c) {
+      c.font = font;
+      w = c.measureText(text).width;
+    } else {
+      if (!warnedNoCanvas) {
+        warnedNoCanvas = true;
+        console.warn('[map-weaver] no 2D canvas, text widths are estimated');
+      }
+      const size = Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 14);
+      w = [...text].reduce((s, ch) => s + (ch.charCodeAt(0) > 0x2e7f ? size : size * 0.55), 0);
+    }
+    if (cache.size > 5000) cache.clear();
+    cache.set(key, w);
+    return w;
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// drawing
+
+interface DrawCtx {
+  doc: Document;
+  env: StyleEnv;
+  sheet: Sheet;
+  layout: LayoutResult;
+  width: TextWidthFn;
+  readOnly: boolean;
+  /** true for exports: no hit areas, only literal colours. */
+  standalone: boolean;
+  imageUrl(src: string): string | undefined;
+  imageSizeOf(topic: Topic): Size;
+}
+
+const CONNECTOR_CLASS: Record<string, ConnectorShape> = {
+  curve: 'curve',
+  // "bight": XMind's smooth tapering curve (Social-Media-Marketing.xmind)
+  bight: 'curve',
+  straight: 'straight',
+  elbow: 'elbow',
+  roundedelbow: 'rounded-elbow',
+  fold: 'fold',
+  roundedfold: 'rounded-fold',
+  arc: 'arc',
+};
+
+function lineAttrs(e: Element, color: string, width: number, pattern: 'solid' | 'dashed' | 'dotted'): void {
+  paint(e, 'stroke', color);
+  e.setAttribute('stroke-width', String(width));
+  const d = dashFor(pattern, width);
+  if (d.dasharray) e.setAttribute('stroke-dasharray', d.dasharray);
+  if (d.linecap) e.setAttribute('stroke-linecap', d.linecap);
+}
+
+function patternOf(v: string | undefined): 'solid' | 'dashed' | 'dotted' {
+  const p = (v ?? 'solid').toLowerCase();
+  return p.includes('dot') && !p.includes('dash') ? 'dotted' : p.includes('dash') ? 'dashed' : 'solid';
+}
+
+/** Task status box: empty when todo, filled with a check mark when done. */
+function drawCheckbox(doc: Document, m: { x: number; y: number; size: number }, box: { shape: 'circle' | 'square'; done: boolean }, color: string, bg: string): SVGGElement {
+  const g = el(doc, 'g', { class: `mw-marker mw-task-${box.done ? 'done' : 'todo'}`, 'data-task-shape': box.shape });
+  const sw = Math.max(1.5, m.size / 12);
+  const o = sw / 2;
+  const inner = m.size - sw;
+  const frame =
+    box.shape === 'circle'
+      ? el(doc, 'circle', { cx: m.x + m.size / 2, cy: m.y + m.size / 2, r: inner / 2, 'stroke-width': sw })
+      : el(doc, 'rect', { x: m.x + o, y: m.y + o, width: inner, height: inner, rx: m.size * 0.2, 'stroke-width': sw });
+  paint(frame, 'stroke', color);
+  paint(frame, 'fill', box.done ? color : 'none');
+  g.appendChild(frame);
+  if (box.done) {
+    const k = m.size / 16;
+    const check = el(doc, 'path', { d: `M${f2(m.x + 4.2 * k)} ${f2(m.y + 8.4 * k)}l${f2(2.6 * k)} ${f2(2.6 * k)}l${f2(5 * k)} ${f2(-5.4 * k)}`, fill: 'none', 'stroke-width': Math.max(1.4, 1.7 * k), 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    paint(check, 'stroke', bg);
+    g.appendChild(check);
+  }
+  return g;
+}
+
+const f2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** Spreadsheet cells carry their column name as a label; XMind does not show it. */
+function hiddenLabelsOf(index: SheetIndex, topic: Topic): string[] | undefined {
+  const row = index.parent.get(topic.id);
+  const root = row ? index.parent.get(row.id) : undefined;
+  if (!root || root.structureClass !== SPREADSHEET_ID) return undefined;
+  return spreadsheetColumns(root);
+}
+
+/** Left edge of the content box: centred, or at the cell edge (`alignStart`), pushed in by `textInset`. */
+function contentX(pt: PlacedTopic, align: string, w: number, contentW: number): number {
+  if (!pt.alignStart || align === 'center') return (w - contentW) / 2;
+  const inset = pt.textInset ?? 0;
+  // an equally wide topic on the left of the map mirrors "left" (Geschäftsplan.xmind)
+  if (pt.side === 'left' && pt.depth > 0 && !pt.inGrid && align === 'left') return w - contentW - inset;
+  return align === 'right' ? w - contentW - inset : inset;
+}
+
+function drawTopic(ctx: DrawCtx, pt: PlacedTopic): SVGGElement {
+  const { doc, env } = ctx;
+  const { topic, role, rect } = pt;
+  const own = resolveStyle(env, topic, role);
+  // table parts: the grid draws the lines, so no border and no rounded corners
+  const gridStyle = pt.inGrid ? { ...own, shape: 'rect' as const, borderWidth: 0, borderColor: null } : own;
+  const style = pt.textAlign ? { ...gridStyle, textAlign: pt.textAlign } : gridStyle;
+  const g = el(doc, 'g', {
+    class: `mw-topic mw-role-${role}${topic.folded ? ' mw-folded' : ''}`,
+    'data-topic-id': topic.id,
+    transform: `translate(${rect.x} ${rect.y})`,
+  });
+  const w = rect.width;
+  const h = rect.height;
+
+  if (!ctx.standalone) g.appendChild(el(doc, 'rect', { class: 'mw-hit', width: w, height: h, fill: '#000', 'fill-opacity': 0 }));
+
+  const underlined = style.shape === 'underline' || style.shape === 'doubleUnderline';
+  const shape = el(doc, 'path', { class: 'mw-shape', d: shapePath(style.shape === 'none' ? 'roundedRect' : style.shape, w, h, role === 'central', style.borderWidth) });
+  if (underlined) {
+    // underline shapes draw only the line(s), never a box or fill
+    if (style.filledUnderline) {
+      // hand-drawn fill pattern: the block is filled, the line stays at its foot
+      const block = el(doc, 'rect', { class: 'mw-shape-fill', width: w, height: h });
+      paint(block, 'fill', style.fill ?? 'none');
+      g.appendChild(block);
+    }
+    paint(shape, 'fill', 'none');
+    lineAttrs(shape, style.borderColor ?? style.lineColor, style.borderWidth, style.linePattern);
+  } else if (style.shape === 'singleBookQuote' || style.shape === 'doubleBookQuote' || style.shape === 'squareBracket') {
+    // bracket shapes: only the brackets, in the theme colour
+    paint(shape, 'fill', 'none');
+    paint(shape, 'stroke', style.shapeColor);
+    shape.setAttribute('stroke-width', '2');
+    shape.setAttribute('stroke-linecap', 'round');
+    shape.setAttribute('stroke-linejoin', 'round');
+  } else if (style.shape === 'singleQuote' || style.shape === 'doubleQuote') {
+    paint(shape, 'fill', style.shapeColor);
+    paint(shape, 'stroke', 'none');
+  } else {
+    paint(shape, 'fill', style.shape === 'none' ? 'none' : (style.fill ?? 'none'));
+    if (style.shape === 'roundedHexagon') shape.setAttribute('stroke-linejoin', 'round');
+    if (style.borderColor && style.borderWidth > 0 && style.shape !== 'none') lineAttrs(shape, style.borderColor, style.borderWidth, style.borderPattern);
+    else paint(shape, 'stroke', 'none');
+  }
+  if (style.opacity < 1) shape.setAttribute('opacity', String(style.opacity));
+  if (style.handDrawn && !pt.inGrid) shape.setAttribute('filter', `url(#${HAND_FILTER})`);
+  g.appendChild(shape);
+  if (role === 'callout' && style.fill) {
+    // speech bubble: a small tail under the middle of the box points at the topic the callout belongs to
+    const tail = el(doc, 'path', { class: 'mw-callout-tail', d: `M${w / 2 - 6} ${h - 0.5}L${w / 2} ${h + 7}L${w / 2 + 6} ${h - 0.5}Z`, stroke: 'none' });
+    paint(tail, 'fill', style.fill);
+    g.appendChild(tail);
+  }
+
+  const content = layoutContent(
+    {
+      topic,
+      role,
+      style,
+      numbering: env.index.numbering.get(topic.id),
+      imageSize: topic.image ? ctx.imageSizeOf(topic) : undefined,
+      hiddenLabels: hiddenLabelsOf(env.index, topic),
+      ...(pt.textWidth !== undefined && { textWidth: pt.textWidth }),
+      ...(pt.markersAside !== undefined && { markersAside: pt.markersAside }),
+    },
+    ctx.width,
+  );
+  const boxX = contentX(pt, style.textAlign, w, content.width);
+  const inner = el(doc, 'g', { class: 'mw-content-box', transform: `translate(${boxX} ${(h - content.height) / 2})` });
+  g.appendChild(inner);
+
+  if (content.image && topic.image) {
+    const url = ctx.imageUrl(topic.image.src);
+    const { x, y, width, height } = content.image;
+    if (url) inner.appendChild(el(doc, 'image', { class: 'mw-image', href: url, x, y, width, height, preserveAspectRatio: 'xMidYMid meet' }));
+    else {
+      const ph = el(doc, 'rect', { class: 'mw-image mw-image-missing', x, y, width, height, rx: 4, fill: 'none', 'stroke-dasharray': '4 3' });
+      paint(ph, 'stroke', env.palette.muted);
+      ph.appendChild(titleEl(doc, `Missing image: ${topic.image.src}`));
+      inner.appendChild(ph);
+    }
+  }
+
+  for (const m of content.markers) {
+    if (m.checkbox) {
+      inner.appendChild(drawCheckbox(doc, m, m.checkbox, style.textColor, env.index.map['svg:fill'] ?? env.palette.bg));
+      continue;
+    }
+    const icon = m.id ? markerIcon(m.id) : progressIcon(m.progress ?? 0);
+    // table titles keep their markers at the cell edge: `markersAside` is measured from the cell, not from the content box
+    const mg = drawIcon(doc, icon, pt.markersAside !== undefined ? m.x - boxX : m.x, m.y, m.size, 'mw-marker');
+    if (m.id) mg.setAttribute('data-marker-id', m.id);
+    inner.appendChild(mg);
+  }
+
+  if (content.numbering) {
+    const n = content.numbering;
+    const t = el(doc, 'text', { class: 'mw-numbering', x: n.x, y: n.y, 'font-size': +n.size.toFixed(2), 'font-family': style.fontFamily, 'font-weight': style.fontWeight });
+    paint(t, 'fill', style.textColor);
+    t.textContent = n.text;
+    inner.appendChild(t);
+  }
+
+  for (const { line, x, y, anchor } of content.lines) {
+    const t = el(doc, 'text', { class: 'mw-text', x, y, 'text-anchor': anchor });
+    t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
+    for (const p of line.pieces) {
+      const ts = el(doc, 'tspan', {
+        'font-family': p.run.family,
+        'font-size': +p.run.size.toFixed(2),
+        'font-weight': p.run.weight,
+        'font-style': p.run.fontStyle === 'normal' ? undefined : p.run.fontStyle,
+        'text-decoration': p.run.decoration === 'none' ? undefined : p.run.decoration,
+      });
+      paint(ts, 'fill', p.run.color);
+      ts.textContent = p.text;
+      t.appendChild(ts);
+    }
+    inner.appendChild(t);
+  }
+
+  for (const ind of content.indicators) {
+    const ig = drawIcon(doc, indicatorIcon(ind.spec.kind), ind.x, ind.y, ICON, 'mw-indicator', style.textColor);
+    ig.setAttribute('data-indicator', ind.spec.kind);
+    const title = ig.querySelector('title');
+    if (title && ind.spec.title) title.textContent = ind.spec.title;
+    inner.appendChild(ig);
+  }
+
+  for (const c of content.chips) {
+    const chip = el(doc, 'g', { class: 'mw-label' });
+    const r = el(doc, 'rect', { x: c.x, y: c.y, width: c.width, height: c.height, rx: 4, 'stroke-width': 1 });
+    paint(r, 'fill', env.palette.bg2);
+    paint(r, 'stroke', env.palette.border);
+    const t = el(doc, 'text', { x: c.textX, y: c.textY, 'text-anchor': 'middle', 'font-size': c.size, 'font-family': style.fontFamily });
+    paint(t, 'fill', env.palette.muted);
+    t.textContent = c.text;
+    chip.append(r, t);
+    inner.appendChild(chip);
+  }
+
+  const kids = countDescendants(topic);
+  if (topic.folded && kids > 0) {
+    const horizontal = pt.side === 'left' || pt.side === 'right';
+    const cx = horizontal ? (pt.side === 'right' ? w + 11 : -11) : w / 2;
+    const cy = horizontal ? h / 2 : pt.side === 'down' ? h + 11 : -11;
+    const fg = el(doc, 'g', { class: 'mw-fold', 'data-fold-id': topic.id });
+    const c = el(doc, 'circle', { cx, cy, r: 9, 'stroke-width': 1.5 });
+    paint(c, 'fill', mapBackground(env));
+    paint(c, 'stroke', style.lineColor);
+    const t = el(doc, 'text', { x: cx, y: cy + 3.5, 'text-anchor': 'middle', 'font-size': 10, 'font-family': style.fontFamily });
+    paint(t, 'fill', style.lineColor); // XMind draws the number in the colour of the branch
+    t.textContent = String(kids);
+    fg.append(c, t, titleEl(doc, `${kids}`));
+    g.appendChild(fg);
+  }
+  return g;
+}
+
+/** The number on a folded topic: all topics below it, as in XMind. */
+function countDescendants(t: Topic): number {
+  let n = 0;
+  for (const k of t.children.attached) n += 1 + countDescendants(k);
+  return n;
+}
+
+/** The colour behind the map: the sheet's own background, else the host's. Things that must hide what is behind them use it. */
+function mapBackground(env: StyleEnv): string {
+  const f = env.index.map['svg:fill'];
+  return isSet(f) ? normColor(f) : env.palette.bg;
+}
+
+function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVGElement | undefined {
+  const child = ctx.layout.topics.get(c.toId);
+  if (!child || c.points.length < 2) return undefined;
+  if (child.role === 'callout') return undefined; // a callout has a tail, no line
+  const style = resolveStyle(ctx.env, child.topic, child.role);
+  let shape = c.shape;
+  // In XMind the line-class of a topic is the shape of the lines to its children (central topic: curve, main topic: elbow).
+  const parent = ctx.layout.topics.get(c.fromId);
+  // the line to the children of a topic whose own line width is 0 is not drawn (Steps of Problem solving.xmind: circles without a line to their text)
+  if (parent && parent.role !== 'central' && !c.marks && resolveStyle(ctx.env, parent.topic, parent.role).lineWidth === 0) return undefined;
+  const lineClass = (parent ? resolveStyle(ctx.env, parent.topic, parent.role).lineClass : undefined) ?? style.lineClass;
+  const override = lineClass ? CONNECTOR_CLASS[lineClass.toLowerCase()] : undefined;
+  let points = c.points;
+  let tangent = c.tangent;
+  const axis = c.axis;
+  // The branch form of the file wins over the form the structure would draw; trees and braces keep their own geometry.
+  if (!c.fixed && override && c.shape !== 'bracket' && c.shape !== 'fishbone-bone' && points.length !== 3 && override !== c.shape) {
+    shape = override;
+    const a = points[0] as Point;
+    const b = points[points.length - 1] as Point;
+    if (tangent && (override !== 'curve' || lineClass?.toLowerCase() === 'bight')) {
+      // the fan start is only for curves; other forms leave from the middle of the side
+      const pr = parent?.rect;
+      if (pr) points = [{ x: b.x >= pr.x + pr.width / 2 ? pr.x + pr.width : pr.x, y: pr.y + pr.height / 2 }, b];
+      tangent = undefined;
+    } else points = [a, b];
+  }
+  // "bight" leaves from the middle of the side, not from the fan start of the plain curve
+  if (tangent && lineClass?.toLowerCase() === 'bight' && parent) {
+    const pr = parent.rect;
+    const b = points[points.length - 1] as Point;
+    points = [{ x: b.x >= pr.x + pr.width / 2 ? pr.x + pr.width : pr.x, y: pr.y + pr.height / 2 }, b];
+    tangent = undefined;
+  }
+  // XMind "fold": one straight diagonal from the parent to the start of the child's underline, which carries on as the
+  // line under the child (Lebensmittel Einkaufsliste). Trees and org charts (axis 'v') keep their elbows.
+  if (shape === 'fold' && !c.fixed && axis !== 'v' && parent && points.length <= 2) {
+    const pr = parent.rect;
+    const cr = child.rect;
+    const right = cr.x + cr.width / 2 >= pr.x + pr.width / 2;
+    const under = (s: string): boolean => s === 'underline' || s === 'doubleUnderline';
+    const childUnder = under(style.shape);
+    const parentUnder = under(resolveStyle(ctx.env, parent.topic, parent.role).shape);
+    const endY = childUnder ? cr.y + cr.height : cr.y + cr.height / 2;
+    const startY = parentUnder ? pr.y + pr.height : Math.min(pr.y + pr.height, Math.max(pr.y, endY));
+    points = [{ x: right ? pr.x + pr.width : pr.x, y: startY }, { x: right ? cr.x : cr.x + cr.width, y: endY }];
+    shape = 'straight';
+    tangent = undefined;
+  }
+  // "rounded fold" of the central topic (Geschäftsplan.xmind): a curve that leaves the top or bottom edge near the corner and
+  // arrives level at the child; children beside the topic leave from the middle of its side
+  let customD: string | undefined;
+  // elbow lines of the central topic to children above or below it leave through its top or bottom edge and turn level
+  // at the height of the child (Steps of Problem solving.xmind)
+  if (lineClass?.toLowerCase() === 'elbow' && parent?.role === 'central' && !c.fixed && axis !== 'v' && points.length <= 2) {
+    const pr = parent.rect;
+    const b = points[points.length - 1] as Point;
+    const above = b.y < pr.y;
+    const below = b.y > pr.y + pr.height;
+    if (above || below) {
+      const right = b.x >= pr.x + pr.width / 2;
+      const a = { x: pr.x + pr.width / 2 + (right ? 25 : -33), y: above ? pr.y : pr.y + pr.height };
+      points = [a, { x: a.x, y: b.y }, b];
+      shape = 'elbow';
+      tangent = undefined;
+    }
+  }
+  if (lineClass?.toLowerCase() === 'roundedfold' && parent?.role === 'central' && axis !== 'v' && !c.fixed && points.length <= 2) {
+    const pr = parent.rect;
+    const b = points[points.length - 1] as Point;
+    const right = b.x >= pr.x + pr.width / 2;
+    const above = b.y < pr.y;
+    const below = b.y > pr.y + pr.height;
+    const sideX = right ? pr.x + pr.width : pr.x;
+    if (above || below) {
+      const a = { x: right ? pr.x + pr.width - 30 : pr.x + 30, y: above ? pr.y : pr.y + pr.height };
+      points = [a, b];
+      customD = `M${f2(a.x)} ${f2(a.y)}C${f2(a.x)} ${f2(a.y + (b.y - a.y) * 0.75)} ${f2(a.x + (b.x - a.x) * 0.35)} ${f2(b.y)} ${f2(b.x)} ${f2(b.y)}`;
+    } else {
+      const a = { x: sideX, y: pr.y + pr.height / 2 };
+      points = [a, b];
+      customD = `M${f2(a.x)} ${f2(a.y)}C${f2(a.x + (b.x - a.x) * 0.5)} ${f2(a.y)} ${f2(a.x + (b.x - a.x) * 0.5)} ${f2(b.y)} ${f2(b.x)} ${f2(b.y)}`;
+    }
+    shape = 'curve';
+  }
+  let p: SVGPathElement;
+  const bight = lineClass?.toLowerCase() === 'bight';
+  if ((style.tapered || bight) && shape !== 'bracket') {
+    p = el(ctx.doc, 'path', { d: taperedPath(points, shape, style.lineWidth * 2.2, { ...(tangent && { tangent }), axis }), class: 'mw-connector mw-tapered', stroke: 'none' });
+    paint(p, 'fill', style.lineColor);
+  } else {
+    p = el(ctx.doc, 'path', { d: customD ?? connectorPath(points, shape, { ...(tangent && { tangent }), axis }), class: 'mw-connector', fill: 'none', 'stroke-linecap': 'round' });
+    const pst = style.patternNone && parent ? resolveStyle(ctx.env, parent.topic, parent.role) : style;
+    lineAttrs(p, style.lineColor, pst.lineWidth, pst.linePattern);
+  }
+  if (style.handDrawn) p.setAttribute('filter', `url(#${HAND_FILTER})`);
+  p.setAttribute('data-from-id', c.fromId);
+  p.setAttribute('data-to-id', c.toId);
+  // arrow head at the child's end of the line ("arrow-end-class" of the branch, e.g. Workshop.xmind: spearheads)
+  const endTip = points[points.length - 1] as Point;
+  const endFrom = points[points.length - 2] as Point;
+  const horizontal = shape === 'curve' || shape === 'elbow' || shape === 'rounded-elbow' || shape === 'fold' || shape === 'rounded-fold';
+  const ang = horizontal && axis !== 'v' ? (endTip.x >= endFrom.x ? 0 : Math.PI) : Math.atan2(endTip.y - endFrom.y, endTip.x - endFrom.x);
+  const endKind = style.arrowEndSet || !parent ? style.arrowEnd : resolveStyle(ctx.env, parent.topic, parent.role).arrowEnd;
+  const spine = axis === 'v' && parent?.role === 'central' && Math.abs((points[0] as Point).x - endTip.x) < 1; // the axis of a vertical timeline has no arrow heads
+  const tip = !c.marks && !spine && endKind ? arrowHead(endKind, endTip, ang, 8 + style.lineWidth * 1.5) : undefined;
+  // arrow head at the parent's end of the line ("arrow-begin-class")
+  const startPt = points[0] as Point;
+  const startTo = points[1] as Point;
+  const startAng = horizontal && axis !== 'v' ? (startPt.x >= startTo.x ? 0 : Math.PI) : Math.atan2(startPt.y - startTo.y, startPt.x - startTo.x);
+  const beginTip = !c.marks && !spine && style.arrowBegin && style.arrowBegin !== 'none' ? arrowHead(style.arrowBegin, startPt, startAng, 8 + style.lineWidth * 1.5) : undefined;
+  if (tip || beginTip) {
+    const g = el(ctx.doc, 'g', { class: 'mw-connector-arrow', 'data-from-id': c.fromId, 'data-to-id': c.toId });
+    g.appendChild(p);
+    for (const h of [tip, beginTip]) {
+      if (!h) continue;
+      const a = el(ctx.doc, 'path', { class: 'mw-arrow', d: h.d, 'stroke-width': style.lineWidth, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+      paint(a, 'stroke', style.lineColor);
+      paint(a, 'fill', h.filled ? style.lineColor : 'none');
+      g.appendChild(a);
+    }
+    return g;
+  }
+  if (!c.marks) return p;
+  // timeline stop: a dot on the axis and an arrow head pointing at the topic
+  const g = el(ctx.doc, 'g', { class: 'mw-connector-marks', 'data-from-id': c.fromId, 'data-to-id': c.toId });
+  g.appendChild(p);
+  const a = points[0] as Point;
+  const b = points[points.length - 1] as Point;
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const ux = (b.x - a.x) / len;
+  const uy = (b.y - a.y) / len;
+  const r = Math.max(4, style.lineWidth * 2.2);
+  const dot = el(ctx.doc, 'circle', { cx: a.x, cy: a.y, r });
+  paint(dot, 'fill', style.lineColor);
+  const s = r * 1.6;
+  const head = el(ctx.doc, 'path', { d: `M${f2(b.x + ux * s)} ${f2(b.y + uy * s)}L${f2(b.x - uy * s * 0.7)} ${f2(b.y + ux * s * 0.7)}L${f2(b.x + uy * s * 0.7)} ${f2(b.y - ux * s * 0.7)}Z` });
+  paint(head, 'fill', style.lineColor);
+  g.append(dot, head);
+  return g;
+}
+
+function textEl(ctx: DrawCtx, props: StyleProps, x: number, y: number, text: string, cls: string, halo = false): SVGTextElement {
+  const size = toPx(pick([props], 'fo:font-size'), 13);
+  const t = el(ctx.doc, 'text', {
+    class: cls,
+    x,
+    y,
+    'text-anchor': 'middle',
+    'font-size': +size.toFixed(2),
+    'font-family': pick([props], 'fo:font-family') ? `${pick([props], 'fo:font-family')}, ${ctx.env.baseFont}` : ctx.env.baseFont,
+    'font-weight': pick([props], 'fo:font-weight'),
+    'font-style': pick([props], 'fo:font-style') === 'italic' ? 'italic' : undefined,
+  });
+  const col = pick([props], 'fo:color');
+  paint(t, 'fill', col ? normColor(col) : ctx.env.palette.text);
+  if (halo) {
+    paint(t, 'stroke', mapBackground(ctx.env));
+    t.setAttribute('stroke-width', '4');
+    t.setAttribute('paint-order', 'stroke');
+    t.setAttribute('stroke-linejoin', 'round');
+  }
+  t.textContent = text;
+  return t;
+}
+
+function drawBoundary(ctx: DrawCtx, pb: LayoutResult['boundaries'][number]): SVGGElement {
+  const { doc, env } = ctx;
+  const owner = env.index.topics.get(pb.ownerId);
+  const b = owner?.boundaries.find((x) => x.id === pb.id);
+  const props = resolveLineStyle(env, 'boundary', b?.style?.properties);
+  const color = isSet(props['line-color']) ? normColor(props['line-color'] as string) : env.palette.accent;
+  const fill = isSet(props['svg:fill']) ? normColor(props['svg:fill'] as string) : color;
+  const g = el(doc, 'g', { class: 'mw-boundary', 'data-boundary-id': pb.id, 'data-owner-id': pb.ownerId });
+  const r = pb.rect;
+  const kind = (props['shape-class'] ?? '').toLowerCase();
+  const rect = el(doc, 'path', {
+    class: 'mw-boundary-shape',
+    d: roundedRectPath(r.width, r.height, kind.endsWith('rect') && !kind.endsWith('roundedrect') ? 0 : 12),
+    transform: `translate(${r.x} ${r.y})`,
+    'fill-opacity': isSet(props['svg:opacity']) ? Number(props['svg:opacity']) : 0.2,
+  });
+  paint(rect, 'fill', fill);
+  lineAttrs(rect, color, toWidth(props['line-width'], 2), patternOf(props['line-pattern']));
+  g.appendChild(rect);
+  if (b?.title) {
+    const size = toPx(props['fo:font-size'], 14);
+    const title = applyTextTransform(b.title, props['fo:text-transform'] ?? 'manual');
+    const tw = ctx.width(title, `normal 400 ${size}px ${env.baseFont}`) + 16;
+    const th = size + 10;
+    const tab = el(doc, 'rect', { class: 'mw-boundary-tab', x: r.x + 12, y: r.y - th, width: tw, height: th, rx: 6 });
+    paint(tab, 'fill', color);
+    const t = textEl(ctx, { ...props, 'fo:color': '#ffffff' }, r.x + 12 + tw / 2, r.y - th / 2 + size * 0.35, title, 'mw-boundary-title');
+    t.setAttribute('font-size', String(+size.toFixed(2)));
+    g.append(tab, t);
+  }
+  return g;
+}
+
+function drawSummary(ctx: DrawCtx, ps: LayoutResult['summaries'][number]): SVGElement | undefined {
+  if (ps.bracket.length < 2) return undefined;
+  const owner = ctx.env.index.topics.get(ps.ownerId);
+  const s = owner?.summaries.find((x) => x.id === ps.id);
+  const props = resolveLineStyle(ctx.env, 'summary', s?.style?.properties);
+  const color = isSet(props['line-color']) ? normColor(props['line-color'] as string) : ctx.env.palette.accent;
+  const round = !(props['shape-class'] ?? '').toLowerCase().includes('square');
+  const p = el(ctx.doc, 'path', { class: 'mw-summary', 'data-summary-id': ps.id, 'data-topic-id-ref': ps.topicId, d: polylinePath(ps.bracket, round ? 10 : 0), fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  lineAttrs(p, color, toWidth(props['line-width'], 2), patternOf(props['line-pattern']));
+  return p;
+}
+
+interface RawPoint {
+  x?: number;
+  y?: number;
+  amount?: number;
+  angle?: number;
+}
+
+function controlOffset(cp: RawPoint | undefined): Point | undefined {
+  if (!cp) return undefined;
+  if (typeof cp.x === 'number' && typeof cp.y === 'number') return { x: cp.x, y: cp.y };
+  if (typeof cp.amount === 'number' && typeof cp.angle === 'number') return { x: cp.amount * Math.cos(cp.angle), y: cp.amount * Math.sin(cp.angle) };
+  return undefined;
+}
+
+function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SVGGElement | undefined {
+  const a = ctx.layout.topics.get(rel.end1Id);
+  const b = ctx.layout.topics.get(rel.end2Id);
+  if (!a || !b) return undefined; // an end is hidden by a fold
+  const props = resolveLineStyle(ctx.env, 'relationship', rel.style?.properties);
+  const color = isSet(props['line-color']) ? normColor(props['line-color'] as string) : ctx.env.palette.accent;
+  const width = toWidth(props['line-width'], 2);
+  const c1 = { x: a.rect.x + a.rect.width / 2, y: a.rect.y + a.rect.height / 2 };
+  const c2 = { x: b.rect.x + b.rect.width / 2, y: b.rect.y + b.rect.height / 2 };
+  const d = { x: c2.x - c1.x, y: c2.y - c1.y };
+  const len = Math.hypot(d.x, d.y) || 1;
+  const n = { x: -d.y / len, y: d.x / len };
+  const off0 = controlOffset(rel.controlPoints?.['0'] as RawPoint | undefined);
+  const off1 = controlOffset(rel.controlPoints?.['1'] as RawPoint | undefined);
+  const straight = (props['shape-class'] ?? '').toLowerCase().includes('straight');
+  const cp0 = off0 ? { x: c1.x + off0.x, y: c1.y + off0.y } : straight ? c1 : { x: c1.x + d.x * 0.25 + n.x * len * 0.2, y: c1.y + d.y * 0.25 + n.y * len * 0.2 };
+  const cp1 = off1 ? { x: c2.x + off1.x, y: c2.y + off1.y } : straight ? c2 : { x: c2.x - d.x * 0.25 + n.x * len * 0.2, y: c2.y - d.y * 0.25 + n.y * len * 0.2 };
+  const start = rectEdgePoint(a.rect, straight ? c2 : cp0, 2);
+  const end = rectEdgePoint(b.rect, straight ? c1 : cp1, 2);
+  const g = el(ctx.doc, 'g', { class: 'mw-relationship', 'data-rel-id': rel.id });
+  const path = el(ctx.doc, 'path', {
+    class: 'mw-rel-line',
+    d: straight ? `M${start.x} ${start.y}L${end.x} ${end.y}` : `M${start.x} ${start.y}C${cp0.x} ${cp0.y} ${cp1.x} ${cp1.y} ${end.x} ${end.y}`,
+    fill: 'none',
+    'stroke-linecap': 'round',
+  });
+  lineAttrs(path, color, width, patternOf(props['line-pattern']));
+  g.appendChild(path);
+  if (ctx.readOnly === false && !ctx.standalone) {
+    const hit = el(ctx.doc, 'path', { class: 'mw-hit', d: path.getAttribute('d') ?? '', fill: 'none', stroke: '#000', 'stroke-opacity': 0, 'stroke-width': 12 });
+    g.appendChild(hit);
+  }
+  const heads: Array<[string | undefined, Point, Point]> = [
+    [props['arrow-end-class'], end, straight ? start : cp1],
+    [props['arrow-begin-class'], start, straight ? end : cp0],
+  ];
+  for (const [kind, tip, from] of heads) {
+    const ah = arrowHead(kind ?? '', tip, Math.atan2(tip.y - from.y, tip.x - from.x), 9 + width * 2);
+    if (!ah) continue;
+    const e = el(ctx.doc, 'path', { class: 'mw-arrow', d: ah.d, 'stroke-width': width, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+    paint(e, 'stroke', color);
+    paint(e, 'fill', ah.filled ? color : 'none');
+    g.appendChild(e);
+  }
+  if (rel.title) {
+    const at = (t: number): Point => (straight ? { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t } : cubicAt(start, cp0, cp1, end, t));
+    // The title sits at the middle of the line. When that spot is covered by a topic (our topic sizes differ a
+    // little from XMind's), slide it along the line to the nearest free spot instead of drawing over the topic.
+    const size = toPx(pick([props], 'fo:font-size'), 13);
+    const tw = ctx.width(rel.title, `normal 400 ${size}px ${ctx.env.baseFont}`) + 8;
+    const covered = (p: Point): boolean => {
+      for (const t of ctx.layout.topics.values()) {
+        const r = t.rect;
+        if (p.x + tw / 2 > r.x && p.x - tw / 2 < r.x + r.width && p.y + 4 > r.y && p.y - size < r.y + r.height) return true;
+      }
+      return false;
+    };
+    let mid = at(0.5);
+    for (const t of [0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+      if (!covered(mid)) break;
+      mid = at(t);
+    }
+    g.appendChild(textEl(ctx, props, mid.x, mid.y + 4, rel.title, 'mw-rel-title', true));
+  }
+  return g;
+}
+
+/** The legend box of a sheet: a title and one row per marker with its name (position is relative to the root's center). */
+function drawLegend(ctx: DrawCtx): SVGGElement | undefined {
+  const legend = legendOf(ctx.sheet);
+  const rootPlaced = ctx.layout.topics.get(ctx.sheet.rootTopic.id);
+  if (!legend || !rootPlaced) return undefined;
+  const { doc, env } = ctx;
+  const x = rootPlaced.rect.x + rootPlaced.rect.width / 2 + legend.position.x;
+  const y = rootPlaced.rect.y + rootPlaced.rect.height / 2 + legend.position.y;
+  const h = legendHeight(legend);
+  const g = el(doc, 'g', { class: 'mw-legend', transform: `translate(${x} ${y})` });
+  const box = el(doc, 'rect', { width: LEGEND_WIDTH, height: h, rx: 8, 'stroke-width': 1 });
+  paint(box, 'fill', mapBackground(env));
+  paint(box, 'stroke', env.palette.border);
+  g.appendChild(box);
+  const text = (tx: number, ty: number, s: string, anchor: 'start' | 'middle', size: number): SVGTextElement => {
+    const t = el(doc, 'text', { x: tx, y: ty, 'text-anchor': anchor, 'font-size': size, 'font-family': env.baseFont });
+    paint(t, 'fill', env.palette.text);
+    t.textContent = s;
+    return t;
+  };
+  const title = typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('de') ? 'Legende' : 'Legend';
+  g.appendChild(text(LEGEND_WIDTH / 2, 22, title, 'middle', 13));
+  const rule = el(doc, 'line', { x1: 10, x2: LEGEND_WIDTH - 10, y1: 30, y2: 30, 'stroke-width': 1 });
+  paint(rule, 'stroke', env.palette.border);
+  g.appendChild(rule);
+  legend.entries.forEach((e, i) => {
+    const ry = LEGEND_HEAD + i * LEGEND_ROW;
+    g.appendChild(drawIcon(doc, markerIcon(e.markerId), 12, ry + 3, 16, 'mw-marker'));
+    g.appendChild(text(38, ry + 16, e.name, 'start', 12));
+  });
+  return g;
+}
+
+/** Header row and grid lines of a spreadsheet structure, in the colour of the central topic. */
+function drawGrid(ctx: DrawCtx): SVGGElement | undefined {
+  const { doc, env, layout } = ctx;
+  const grid = layout.grid;
+  if (!grid) return undefined;
+  const root = ctx.sheet.rootTopic;
+  const style = resolveStyle(env, root, 'central');
+  // header cells take the title's fill (white without one); lines take the central topic's line colour
+  const head = style.fill ?? mapBackground(env);
+  const base = grid.kind === 'tree-table' ? style.borderColor ?? style.lineColor : style.lineColor;
+  const g = el(doc, 'g', { class: 'mw-layer mw-grid' });
+  // a table that sits inside another structure (a column of an org chart) is outlined in the colour of its own branch
+  const lineColour = (owner: string | undefined): string => {
+    const t = owner && owner !== root.id ? env.index.topics.get(owner) : undefined;
+    return (t && resolveStyle(env, t, 'main').fill) || base;
+  };
+  const handOf = (owner: string | undefined): boolean => {
+    const t = owner && owner !== root.id ? env.index.topics.get(owner) : undefined;
+    return !!t && resolveStyle(env, t, 'main').handDrawn;
+  };
+  const cell = (r: Rect, fill: string | null, text?: string, stroke: string = base, hand = false): void => {
+    const rect = hand
+      ? el(doc, 'path', { d: handDrawnRect(r), 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+      : el(doc, 'rect', { x: r.x, y: r.y, width: r.width, height: r.height, 'stroke-width': 2 });
+    paint(rect, 'fill', fill ?? 'none');
+    paint(rect, 'stroke', stroke);
+    g.appendChild(rect);
+    if (text === undefined) return;
+    const t = el(doc, 'text', { x: r.x + r.width / 2, y: r.y + r.height / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 14, 'font-weight': 400, 'font-family': style.fontFamily });
+    paint(t, 'fill', contrastOn(head) ?? '#ffffff');
+    t.textContent = text;
+    g.appendChild(t);
+  };
+  cell(grid.title, null, undefined, lineColour(grid.titleOwner), handOf(grid.titleOwner));
+  (grid.moreTitles ?? []).forEach((t, i) => cell(t, null, undefined, lineColour(grid.moreTitleOwners?.[i]), handOf(grid.moreTitleOwners?.[i])));
+  if (grid.corner) cell(grid.corner, head);
+  // tree table: the grid lines are grey like the title's border, not the central topic's line colour
+  if (grid.lines) grid.lines.forEach((r, i) => cell(r, null, undefined, lineColour(grid.lineOwners?.[i]), handOf(grid.lineOwners?.[i])));
+  for (const c of grid.columns) cell(c.rect, head, c.title);
+  for (const r of grid.rows) cell(r.rect, null);
+  return g;
+}
+
+const HAND_FILTER = 'mw-hand-drawn';
+
+/** Makes lines and outlines wobble a little, as if drawn by hand (borders and branches whose pattern is `handdrawn-solid`). */
+function handFilter(doc: Document): SVGElement {
+  const defs = el(doc, 'defs', {});
+  const filter = el(doc, 'filter', { id: HAND_FILTER, filterUnits: 'userSpaceOnUse', x: -20000, y: -20000, width: 40000, height: 40000 });
+  filter.appendChild(el(doc, 'feTurbulence', { type: 'fractalNoise', baseFrequency: 0.035, numOctaves: 2, seed: 7, result: 'noise' }));
+  filter.appendChild(el(doc, 'feDisplacementMap', { in: 'SourceGraphic', in2: 'noise', scale: 3.5, xChannelSelector: 'R', yChannelSelector: 'G' }));
+  defs.appendChild(filter);
+  return defs;
+}
+
+function drawSheet(ctx: DrawCtx, svg: SVGSVGElement): void {
+  const { doc, layout } = ctx;
+  const root = el(doc, 'g', { class: 'mw-content' });
+  root.appendChild(handFilter(doc));
+  const layers = {
+    boundaries: el(doc, 'g', { class: 'mw-layer mw-boundaries' }),
+    connectors: el(doc, 'g', { class: 'mw-layer mw-connectors' }),
+    summaries: el(doc, 'g', { class: 'mw-layer mw-summaries' }),
+    topics: el(doc, 'g', { class: 'mw-layer mw-topics' }),
+    relationships: el(doc, 'g', { class: 'mw-layer mw-relationships' }),
+  };
+  // floating topics (stickers) lie over the lines of a tree table, not under them
+  const floaters = el(doc, 'g', { class: 'mw-layer mw-floaters' });
+  const gridLayer = drawGrid(ctx);
+  // a spreadsheet's grid sits under its topics; the lines of a tree table are drawn over the cell fills
+  const gridOnTop = layout.grid?.kind === 'tree-table';
+  if (gridLayer && !gridOnTop) root.appendChild(gridLayer);
+  root.append(layers.boundaries, layers.connectors, layers.summaries, layers.topics, layers.relationships);
+  if (gridLayer && gridOnTop) {
+    gridLayer.setAttribute('pointer-events', 'none');
+    root.appendChild(gridLayer);
+    root.appendChild(floaters);
+  }
+  for (const b of layout.boundaries) layers.boundaries.appendChild(drawBoundary(ctx, b));
+  for (const c of layout.connectors) {
+    const e = drawConnector(ctx, c);
+    if (e) layers.connectors.appendChild(e);
+  }
+  for (const s of layout.summaries) {
+    const e = drawSummary(ctx, s);
+    if (e) layers.summaries.appendChild(e);
+  }
+  // shallow topics first so deeper ones paint on top
+  const topics = [...layout.topics.values()].sort((x, y) => x.depth - y.depth);
+  for (const t of topics) (gridOnTop && t.role === 'floating' ? floaters : layers.topics).appendChild(drawTopic(ctx, t));
+  for (const r of ctx.sheet.relationships) {
+    const e = drawRelationship(ctx, r);
+    if (e) layers.relationships.appendChild(e);
+  }
+  const legend = drawLegend(ctx);
+  if (legend) root.appendChild(legend);
+  svg.replaceChildren(root);
+  const b = layout.bounds;
+  svg.setAttribute('data-mw-bounds', `${b.x} ${b.y} ${b.width} ${b.height}`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// renderer
+
+function emptyIndex(): SheetIndex {
+  return { topics: new Map(), parent: new Map(), branch: new Map(),
+    depth: new Map(), styleDepth: new Map(), numbering: new Map(), map: {}, floatingAuto: new Map() };
+}
+
+function resolvePath(src: string): string {
+  return src.replace(/^xap:/, '');
+}
+
+export function createSheetRenderer(doc: Document, rendererOptions: RendererOptions = {}): SheetRendererEx {
+  const width: TextWidthFn = rendererOptions.measureText ?? createTextWidth(doc);
+  let env: StyleEnv = { palette: livePalette(false), baseFont: FALLBACK_FONT, index: emptyIndex() };
+  let resolveResource: RenderOptions['resolveResource'] = () => undefined;
+  const blobUrls = new Map<string, string>();
+  const sizes = new Map<string, Size>();
+
+  const liveFont = (): string => {
+    try {
+      const v = doc.defaultView?.getComputedStyle(doc.body).getPropertyValue('--font-interface').trim();
+      return v ? `${v}, ${FALLBACK_FONT}` : FALLBACK_FONT;
+    } catch {
+      return FALLBACK_FONT;
+    }
+  };
+
+  const bytesFor = (src: string): Uint8Array | undefined => (/^[a-z]+:\/\//i.test(src) ? undefined : resolveResource(resolvePath(src)));
+
+  const imageSizeOf = (topic: Topic): Size => {
+    const img = topic.image;
+    if (!img) return DEFAULT_IMAGE;
+    let natural = sizes.get(img.src);
+    if (!natural) {
+      const bytes = bytesFor(img.src);
+      natural = (bytes && imageSize(bytes, mimeOf(img.src, bytes))) || DEFAULT_IMAGE;
+      if (bytes) sizes.set(img.src, natural);
+    }
+    return imageFit(natural, img);
+  };
+
+  const prepare = (_wb: Workbook, sheet: Sheet, options: Pick<RenderOptions, 'resolveResource' | 'dark'>): void => {
+    resolveResource = options.resolveResource;
+    sizes.clear();
+    const index = buildSheetIndex(sheet);
+    // The map is a sheet of paper: its colours follow the map background (white when the file has none, like XMind),
+    // not the dark or light mode of the host. Only the selection colour comes from the host.
+    const bg = isSet(index.map['svg:fill']) ? normColor(index.map['svg:fill'] as string) : '#ffffff';
+    const paper = staticPalette(isDarkColor(bg));
+    env = { palette: { ...paper, accent: livePalette(false).accent, onAccent: livePalette(false).onAccent }, baseFont: liveFont(), theme: sheet.theme, index };
+  };
+
+  const measure: MeasureFn = (topic: Topic, role: TopicRole, opts?: MeasureOpts): Size & { below: number } => {
+    const style = resolveStyle(env, topic, role);
+    const c = layoutContent({ topic, role, style, numbering: env.index.numbering.get(topic.id), imageSize: topic.image ? imageSizeOf(topic) : undefined, hiddenLabels: hiddenLabelsOf(env.index, topic), ...(opts?.textWidth !== undefined && { textWidth: opts.textWidth }) }, width);
+    return { width: c.width, height: c.height, below: c.below };
+  };
+
+  const imageUrl = (src: string): string | undefined => {
+    if (/^(https?:|data:|blob:)/i.test(src)) return src;
+    const key = resolvePath(src);
+    const hit = blobUrls.get(key);
+    if (hit) return hit;
+    const bytes = resolveResource(key);
+    if (!bytes) return undefined;
+    const mime = mimeOf(key, bytes);
+    let url: string;
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
+    else url = `data:${mime};base64,${bytesToBase64(bytes)}`;
+    blobUrls.set(key, url);
+    return url;
+  };
+
+  const revokeAll = (): void => {
+    for (const u of blobUrls.values()) if (u.startsWith('blob:')) URL.revokeObjectURL(u);
+    blobUrls.clear();
+  };
+
+  return {
+    measure,
+    prepare,
+    render(svg, wb, sheet, layout, options) {
+      // Resources may have changed between renders (paste, undo): urls are rebuilt lazily.
+      revokeAll();
+      prepare(wb, sheet, options);
+      svg.classList.add('mw-svg');
+      svg.classList.toggle('mw-readonly', options.readOnly);
+      svg.classList.toggle('mw-dark', options.dark);
+      // The sheet's own background (theme map fill); white without one, like XMind.
+      const sheetBg = env.index.map['svg:fill'];
+      svg.style.backgroundColor = isSet(sheetBg) ? normColor(sheetBg) : '#ffffff';
+      const selected = new Set([...svg.querySelectorAll('.mw-topic.mw-selected')].map((e) => e.getAttribute('data-topic-id') ?? ''));
+      drawSheet({ doc, env, sheet, layout, width, readOnly: options.readOnly, standalone: false, imageUrl, imageSizeOf }, svg);
+      if (!svg.hasAttribute('viewBox')) {
+        const b = layout.bounds;
+        svg.setAttribute('viewBox', `${b.x - 40} ${b.y - 40} ${b.width + 80} ${b.height + 80}`);
+      }
+      if (selected.size && !options.readOnly) this.setSelection(svg, [...selected]);
+    },
+    setSelection(svg, topicIds) {
+      const ids = new Set(topicIds);
+      for (const g of Array.from(svg.querySelectorAll('.mw-topic'))) g.classList.toggle('mw-selected', ids.has(g.getAttribute('data-topic-id') ?? ''));
+    },
+    dispose() {
+      revokeAll();
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// export
+
+export interface ExportOptions extends Partial<RenderOptions> {
+  /** Document used to build the SVG. Defaults to the global `document`. */
+  doc?: Document;
+  /** Space around the map, px. Default 24. */
+  padding?: number;
+  /** CSS colour; "transparent" for none. Default: the palette background. */
+  background?: string;
+  measureText?: TextWidthFn;
+  /** PNG only: pixel ratio. Default 2. */
+  scale?: number;
+}
+
+function exportDoc(opts: ExportOptions): Document {
+  const doc = opts.doc ?? (typeof document !== 'undefined' ? document : undefined);
+  if (!doc) throw new Error('Map Weaver export needs a DOM Document (pass options.doc).');
+  return doc;
+}
+
+interface Built {
+  svg: SVGSVGElement;
+  width: number;
+  height: number;
+}
+
+function buildStandalone(wb: Workbook, sheet: Sheet, layout: LayoutResult, opts: ExportOptions): Built {
+  const doc = exportDoc(opts);
+  const dark = opts.dark ?? false;
+  const resolve = opts.resolveResource ?? ((p: string) => wb.attachments.get(p));
+  const palette: Palette = staticPalette(dark);
+  const env: StyleEnv = { palette, baseFont: FALLBACK_FONT, theme: sheet.theme, index: buildSheetIndex(sheet) };
+  const width = opts.measureText ?? createTextWidth(doc);
+  const sizes = new Map<string, Size>();
+  const imageSizeOf = (topic: Topic): Size => {
+    const img = topic.image;
+    if (!img) return DEFAULT_IMAGE;
+    let nat = sizes.get(img.src);
+    if (!nat) {
+      const bytes = /^[a-z]+:\/\//i.test(img.src) ? undefined : resolve(resolvePath(img.src));
+      nat = (bytes && imageSize(bytes, mimeOf(img.src, bytes))) || DEFAULT_IMAGE;
+      sizes.set(img.src, nat);
+    }
+    return imageFit(nat, img);
+  };
+  const imageUrl = (src: string): string | undefined => {
+    if (/^(https?:|data:)/i.test(src)) return src;
+    const key = resolvePath(src);
+    const bytes = resolve(key);
+    return bytes ? `data:${mimeOf(key, bytes)};base64,${bytesToBase64(bytes)}` : undefined;
+  };
+
+  const svg = doc.createElementNS(SVG_NS, 'svg');
+  drawSheet({ doc, env, sheet, layout, width, readOnly: true, standalone: true, imageUrl, imageSizeOf }, svg);
+
+  const pad = opts.padding ?? 24;
+  const b: Rect = layout.bounds;
+  const w = Math.max(1, Math.ceil(b.width + pad * 2));
+  const h = Math.max(1, Math.ceil(b.height + pad * 2));
+  svg.setAttribute('width', String(w));
+  svg.setAttribute('height', String(h));
+  svg.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${w} ${h}`);
+  svg.removeAttribute('data-mw-bounds');
+  const sheetBg = env.index.map['svg:fill'];
+  const bg = opts.background ?? (isSet(sheetBg) ? normColor(sheetBg) : palette.bg);
+  if (bg !== 'transparent') svg.insertBefore(el(doc, 'rect', { class: 'mw-background', x: b.x - pad, y: b.y - pad, width: w, height: h, fill: bg }), svg.firstChild);
+  return { svg, width: w, height: h };
+}
+
+/** Standalone SVG markup: all styles inline, images as data URLs, no CSS variables. */
+export function exportSvg(wb: Workbook, sheet: Sheet, layout: LayoutResult, opts: ExportOptions = {}): string {
+  return serialize(exportDoc(opts), buildStandalone(wb, sheet, layout, opts).svg);
+}
+
+function serialize(doc: Document, svg: SVGSVGElement): string {
+  const Ser = (doc.defaultView as (Window & typeof globalThis) | null)?.XMLSerializer ?? XMLSerializer;
+  return new Ser().serializeToString(svg);
+}
+
+/** PNG of the sheet. Uses canvas, so it needs a browser-like environment. */
+export async function exportPng(wb: Workbook, sheet: Sheet, layout: LayoutResult, opts: ExportOptions = {}): Promise<Blob> {
+  const doc = exportDoc(opts);
+  const { svg, width, height } = buildStandalone(wb, sheet, layout, opts);
+  const markup = serialize(doc, svg);
+  const scale = opts.scale ?? 2;
+  const img = new Image();
+  img.decoding = 'async';
+  const loaded = new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error('PNG export: the browser could not decode the generated SVG'));
+  });
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+  await loaded;
+  const canvas = doc.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const c2d = canvas.getContext('2d');
+  if (!c2d) throw new Error('PNG export: no 2D canvas available');
+  c2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG export: canvas.toBlob returned null (image too large?)'))), 'image/png');
+  });
+}

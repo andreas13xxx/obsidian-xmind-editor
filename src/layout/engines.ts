@@ -1,0 +1,54 @@
+import type { Point, Topic } from '../model/types';
+import { build, place } from './flow';
+import type { FlowEngine, FlowSpec } from './registry';
+import type { LayoutContext } from './types';
+
+interface Def {
+  id: string;
+  label: string;
+  spec: FlowSpec;
+}
+
+const C = 'curve' as const;
+const R = 'rounded-elbow' as const;
+const E = 'elbow' as const;
+
+/** structureClass ids as used by XMind (verified against the sample files and the XMind structure list). */
+export const STRUCTURE_DEFS: readonly Def[] = [
+  { id: 'org.xmind.ui.map.unbalanced', label: 'Map (unbalanced)', spec: { kind: 'map', dir: 'right', shape: C, order: 'unbalanced' } },
+  { id: 'org.xmind.ui.map', label: 'Map', spec: { kind: 'map', dir: 'right', shape: C, order: 'balanced' } },
+  { id: 'org.xmind.ui.map.clockwise', label: 'Map (clockwise)', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
+  { id: 'org.xmind.ui.map.anticlockwise', label: 'Map (anticlockwise)', spec: { kind: 'map', dir: 'right', shape: C, order: 'anticlockwise' } },
+  { id: 'org.xmind.ui.logic.right', label: 'Logic chart (right)', spec: { kind: 'logic', dir: 'right', shape: R } },
+  { id: 'org.xmind.ui.logic.left', label: 'Logic chart (left)', spec: { kind: 'logic', dir: 'left', shape: R } },
+  { id: 'org.xmind.ui.org-chart.down', label: 'Org chart (down)', spec: { kind: 'org', dir: 'down', shape: E } },
+  { id: 'org.xmind.ui.org-chart.up', label: 'Org chart (up)', spec: { kind: 'org', dir: 'up', shape: E } },
+  { id: 'org.xmind.ui.tree.right', label: 'Tree chart (right)', spec: { kind: 'tree', dir: 'right', shape: E } },
+  { id: 'org.xmind.ui.tree.left', label: 'Tree chart (left)', spec: { kind: 'tree', dir: 'left', shape: E } },
+  { id: 'org.xmind.ui.brace.right', label: 'Brace (right)', spec: { kind: 'brace', dir: 'right', shape: 'straight' } },
+  { id: 'org.xmind.ui.brace.left', label: 'Brace (left)', spec: { kind: 'brace', dir: 'left', shape: 'straight' } },
+  // Fishbone: id rightHeaded seen in Fisch.xmind (head on the right, bones grow to the left); leftHeaded is named
+  // in the same file's skeleton extension and drawn as its mirror image (assumption, no screenshot).
+  { id: 'org.xmind.ui.fishbone.rightHeaded', label: 'Fishbone (head right)', spec: { kind: 'fishbone', dir: 'left', shape: 'fishbone-bone' } },
+  { id: 'org.xmind.ui.fishbone.leftHeaded', label: 'Fishbone (head left)', spec: { kind: 'fishbone', dir: 'right', shape: 'fishbone-bone' } },
+  // Horizontal timeline with the topics on alternating sides of the axis, read from Eis herstellen.xmind and its
+  // thumbnail (no other horizontal timeline variant has been seen yet).
+  { id: 'org.xmind.ui.timeline.sided.horizontal', label: 'Timeline (horizontal)', spec: { kind: 'timelineH', dir: 'right', shape: 'straight' } },
+  // Englisch Sprechfertigkeit.xmind writes the vertical timeline as `timeline.vertical` (no "through"); its stages sit in
+  // the same column on the axis, and each stage brings its own structure (logic left/right) for its children.
+  { id: 'org.xmind.ui.timeline.vertical', label: 'Timeline (vertical, free stages)', spec: { kind: 'timeline', dir: 'down', shape: 'straight', free: true } },
+  { id: 'org.xmind.ui.timeline.through.vertical', label: 'Timeline (vertical, through)', spec: { kind: 'timeline', dir: 'down', shape: 'straight' } },
+];
+
+function make(def: Def): FlowEngine {
+  return {
+    ids: [def.id],
+    spec: def.spec,
+    layout(ctx: LayoutContext, topic: Topic, origin: Point): void {
+      const node = build(ctx, topic, 'central', 0, { spec: def.spec }, def.spec.dir, 'root');
+      place(ctx, node, origin.x, origin.y);
+    },
+  };
+}
+
+export const BUILTIN_ENGINES: readonly FlowEngine[] = STRUCTURE_DEFS.map(make);

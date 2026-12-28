@@ -1,0 +1,149 @@
+/** Public entry of the layout layer. */
+import type { Rect } from './types';
+import type { Sheet } from '../model/types';
+import { LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
+import { BUILTIN_ENGINES, STRUCTURE_DEFS } from './engines';
+import { spreadsheetEngine } from './spreadsheet';
+import { treetableEngine, treetableLeftEngine } from './treetable';
+import { build, flowSpec, place } from './flow';
+import { DEFAULT_STRUCTURE, getEngine, newContext, registerEngine } from './registry';
+import type { FlowSpec, InternalContext } from './registry';
+import type { LayoutOptions, LayoutResult, Side } from './types';
+
+export { registerEngine } from './registry';
+export { neighbor } from './nav';
+export type * from './types';
+
+for (const e of BUILTIN_ENGINES) registerEngine(e);
+registerEngine(spreadsheetEngine);
+registerEngine(treetableEngine);
+registerEngine(treetableLeftEngine);
+
+export const DEFAULT_LAYOUT_OPTIONS: Omit<LayoutOptions, 'measure'> = { hGap: 40, vGap: 12 };
+
+export const SUPPORTED_STRUCTURES: { id: string; label: string }[] = STRUCTURE_DEFS.map((d) => ({ id: d.id, label: d.label }));
+
+export interface LayoutOutcome {
+  result: LayoutResult;
+  /** E.g. unknown structureClass values that fell back to the default. Show or log them. */
+  warnings: string[];
+}
+
+function union(rects: Iterable<Rect>): Rect {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const r of rects) {
+    if (r.x < minX) minX = r.x;
+    if (r.y < minY) minY = r.y;
+    if (r.x + r.width > maxX) maxX = r.x + r.width;
+    if (r.y + r.height > maxY) maxY = r.y + r.height;
+  }
+  return minX === Infinity ? { x: 0, y: 0, width: 0, height: 0 } : { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/**
+ * XMind stores the position of a floating topic next to a layout that is a little different from ours, so the
+ * block of a floating topic can land on top of a branch. Move such a block (on screen only, the stored position
+ * stays as it is) up or down, whichever is shorter, until it touches no topic.
+ */
+function clearOfTopics(topics: Iterable<{ rect: Rect }>, x: number, y: number, ext: { l: number; r: number; t: number; b: number }, gap: number): number {
+  const rects = [...topics].map((t) => t.rect);
+  // Only a real overlap counts: fonts differ a little between XMind and us, so edges that just touch stay as they are.
+  const SLIVER = 10;
+  const hits = (cy: number, th: number): Rect | undefined =>
+    rects.find((r) => Math.min(x + ext.r, r.x + r.width) - Math.max(x - ext.l, r.x) > th && Math.min(cy + ext.b, r.y + r.height) - Math.max(cy - ext.t, r.y) > th);
+  const slide = (dir: 1 | -1): number => {
+    let cy = y;
+    for (let i = 0; i < 50; i++) {
+      const hit = hits(cy, 0);
+      if (!hit) return cy;
+      cy = dir === 1 ? hit.y + hit.height + gap + ext.t : hit.y - gap - ext.b;
+    }
+    return cy;
+  };
+  if (!hits(y, SLIVER)) return y;
+  const down = slide(1);
+  const up = slide(-1);
+  return Math.abs(down - y) <= Math.abs(up - y) ? down : up;
+}
+
+/** Reads the sheet's default structures (`org.xmind.ui.skeleton.structure.style` extension). */
+function structureDefaultsOf(sheet: Sheet): LayoutOptions['structureDefaults'] {
+  const exts = sheet.extra['extensions'];
+  if (!Array.isArray(exts)) return undefined;
+  for (const x of exts as Array<{ provider?: string; content?: Record<string, unknown> }>) {
+    if (x?.provider !== 'org.xmind.ui.skeleton.structure.style' || !x.content) continue;
+    const c = x.content['centralTopic'];
+    const m = x.content['mainTopic'];
+    return {
+      ...(typeof c === 'string' && getEngine(c) && { centralTopic: c }),
+      ...(typeof m === 'string' && getEngine(m) && { mainTopic: m }),
+    };
+  }
+  return undefined;
+}
+
+/** The sheet asks for "align by level" (root style or the theme's central topic): topics of one level are equally wide. */
+function alignsByLevel(sheet: Sheet): boolean {
+  const own = sheet.rootTopic.style?.properties['alignment-by-level'];
+  const theme = sheet.theme?.roles['centralTopic']?.properties['alignment-by-level'];
+  return (own ?? theme) === 'actived';
+}
+
+export function layoutSheetWithWarnings(sheet: Sheet, options: LayoutOptions): LayoutOutcome {
+  const first = layoutOnce(sheet, options);
+  if (!alignsByLevel(sheet)) return first.outcome;
+  return layoutOnce(sheet, options, first.ctx.levelSeen).outcome;
+}
+
+function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, number>): { outcome: LayoutOutcome; ctx: InternalContext } {
+  const defaults = options.structureDefaults ?? structureDefaultsOf(sheet);
+  const ctx = newContext({ ...options, structureDefaults: defaults });
+  if (fixed) ctx.levelFixed = fixed;
+  const root = sheet.rootTopic;
+  const rootEngine = ctx.engineFor(root, defaults?.centralTopic ?? DEFAULT_STRUCTURE);
+  const rootSpec = flowSpec(rootEngine);
+  const node = build(ctx, root, 'central', 0, rootSpec ? { spec: rootSpec } : { external: rootEngine }, 'right', 'root');
+  place(ctx, node, 0, 0);
+
+  let floatIndex = 0;
+  for (const f of root.children.detached) {
+    const pos = f.position;
+    const side: Side = pos && pos.x < 0 ? 'left' : 'right';
+    let spec: FlowSpec = { kind: 'logic', dir: side, shape: 'curve' };
+    if (f.structureClass) {
+      const s = flowSpec(ctx.engineFor(f, DEFAULT_STRUCTURE));
+      if (s && s.kind !== 'map') spec = s;
+    }
+    const fn = build(ctx, f, 'floating', 1, { spec }, side, 'floating');
+    // shortcut: a floating topic without a stored position is stacked to the right of the map
+    const at = pos ?? { x: node.ext.r + options.hGap * 2 + fn.ext.l, y: floatIndex * (fn.h + options.vGap) };
+    floatIndex += 1;
+    // a floating topic without text (a circle round a name, a sticker) is drawn on purpose over other topics: leave it where it is
+    const mark = f.title.trim() === '' && !f.children.attached.length;
+    const y = pos && !mark ? clearOfTopics([...ctx.result.topics.values()].filter((t) => t.role !== 'floating'), at.x, at.y, fn.ext, options.vGap) : at.y;
+    place(ctx, fn, at.x, y, node);
+  }
+
+  const r = ctx.result;
+  const rects: Rect[] = [...[...r.topics.values()].map((t) => t.rect), ...r.boundaries.map((b) => b.rect)];
+  for (const s of r.summaries) {
+    for (const p of s.bracket) rects.push({ x: p.x, y: p.y, width: 0, height: 0 });
+  }
+  if (r.grid) rects.push(r.grid.rect);
+  const legend = legendOf(sheet);
+  const rootRect = r.topics.get(root.id)?.rect;
+  if (legend && rootRect) {
+    rects.push({ x: rootRect.x + rootRect.width / 2 + legend.position.x, y: rootRect.y + rootRect.height / 2 + legend.position.y, width: LEGEND_WIDTH, height: legendHeight(legend) });
+  }
+  r.bounds = union(rects);
+  return { outcome: { result: r, warnings: ctx.warnings }, ctx };
+}
+
+export function layoutSheet(sheet: Sheet, options: LayoutOptions): LayoutResult {
+  return layoutSheetWithWarnings(sheet, options).result;
+}
+
+export function isStructureSupported(id: string): boolean {
+  return getEngine(id) !== undefined;
+}
+

@@ -1,0 +1,643 @@
+/* Map Weaver. Everything is scoped under .mw-root (editor view) or .mw-embed (markdown embed).
+   Only Obsidian variables here; XMind colours come from the file and are set as SVG attributes. */
+
+.mw-root,
+.mw-embed {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+}
+
+.mw-embed {
+  height: auto;
+  min-height: 160px;
+  max-height: 70vh;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.mw-root .mw-canvas,
+.mw-embed .mw-canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  position: relative;
+}
+
+/* ---- SVG surface ---- */
+
+.mw-root .mw-svg,
+.mw-embed .mw-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+}
+
+.mw-root .mw-svg:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.mw-root .mw-text,
+.mw-embed .mw-text {
+  pointer-events: none;
+}
+
+.mw-root .mw-topic,
+.mw-embed .mw-topic {
+  cursor: default;
+}
+
+.mw-root .mw-svg:not(.mw-readonly) .mw-topic,
+.mw-root .mw-svg:not(.mw-readonly) .mw-relationship,
+.mw-root .mw-svg:not(.mw-readonly) .mw-boundary,
+.mw-root .mw-svg:not(.mw-readonly) .mw-summary {
+  cursor: pointer;
+}
+
+/* Hover affordance: edit mode only. */
+.mw-root .mw-svg:not(.mw-readonly) .mw-topic:hover > .mw-shape {
+  stroke: var(--interactive-accent-hover) !important;
+  stroke-width: 2px !important;
+  stroke-opacity: 0.7;
+}
+
+.mw-root .mw-svg:not(.mw-readonly) .mw-relationship:hover .mw-rel-line,
+.mw-root .mw-svg:not(.mw-readonly) .mw-summary:hover {
+  filter: drop-shadow(0 0 2px var(--interactive-accent));
+}
+
+/* Selection and focus ring. */
+.mw-root .mw-topic.mw-selected > .mw-shape,
+.mw-embed .mw-topic.mw-selected > .mw-shape {
+  stroke: var(--interactive-accent) !important;
+  stroke-width: 3px !important;
+  stroke-opacity: 1;
+  filter: drop-shadow(0 0 3px var(--interactive-accent));
+}
+
+.mw-root .mw-relationship.mw-selected .mw-rel-line,
+.mw-root .mw-boundary.mw-selected .mw-boundary-shape,
+.mw-root .mw-summary.mw-selected {
+  stroke: var(--interactive-accent) !important;
+  filter: drop-shadow(0 0 3px var(--interactive-accent));
+}
+
+.mw-root .mw-fold {
+  cursor: pointer;
+}
+
+.mw-root .mw-drop-target > .mw-shape {
+  stroke: var(--interactive-accent) !important;
+  stroke-width: 3px !important;
+  stroke-dasharray: 5 3;
+}
+
+.mw-root .mw-selection-box {
+  fill: var(--interactive-accent);
+  fill-opacity: 0.12;
+  stroke: var(--interactive-accent);
+  stroke-width: 1;
+}
+
+/* ---- layout: stage (canvas with floating bars) and sidebar ---- */
+
+.mw-root {
+  flex-direction: row;
+}
+
+.mw-root .mw-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mw-root .mw-stage > .mw-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- floating bars, as in XMind ---- */
+
+.mw-root .mw-toolbar,
+.mw-root .mw-sheet-tabs,
+.mw-root .mw-statusbar {
+  position: absolute;
+  z-index: 5;
+  background: var(--mw-surface, var(--background-primary));
+  color: var(--mw-surface-text, var(--text-normal));
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-s);
+}
+
+.mw-root .mw-toolbar {
+  top: var(--size-4-3);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--size-2-2);
+  max-width: calc(100% - var(--size-4-6));
+  padding: var(--size-2-1) var(--size-4-2);
+}
+
+.mw-root .mw-toolbar .mw-toolbar-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: var(--size-2-2) var(--size-2-2);
+  background: var(--background-modifier-border);
+}
+
+.mw-root .mw-toolbar .mw-toolbar-spacer {
+  flex: 1 1 auto;
+}
+
+.mw-root .mw-toolbar .clickable-icon.is-active,
+.mw-root .mw-toolbar .clickable-icon[aria-pressed='true'],
+.mw-root .mw-statusbar .clickable-icon.is-active {
+  background: var(--background-modifier-hover);
+  color: var(--interactive-accent);
+}
+
+.mw-root .mw-toolbar .clickable-icon[disabled],
+.mw-root .mw-toolbar .clickable-icon.is-disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* ---- sheet tabs (bottom left) ---- */
+
+.mw-root .mw-sheet-tabs {
+  left: var(--size-4-3);
+  bottom: var(--size-4-3);
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  max-width: calc(100% - 330px);
+  overflow-x: auto;
+  padding: var(--size-2-1) var(--size-4-2);
+  scrollbar-width: none;
+}
+
+.mw-root .mw-sheet-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  padding: var(--size-2-1) var(--size-4-3);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: var(--radius-m);
+}
+
+.mw-root .mw-sheet-tab:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.mw-root .mw-sheet-tab.is-active {
+  color: var(--text-normal);
+  background: rgba(0, 0, 0, 0.12);
+  box-shadow: inset 0 0 0 1px var(--background-modifier-border-hover, rgba(0, 0, 0, 0.2));
+  font-weight: var(--font-semibold);
+}
+
+.mw-root .mw-sheet-tab-add {
+  align-self: center;
+}
+
+/* ---- status bar (bottom right) ---- */
+
+.mw-root .mw-statusbar {
+  /* leaves room for the host's own sidebar button in the corner */
+  right: 56px;
+  bottom: var(--size-4-3);
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-3);
+  padding: var(--size-2-1) var(--size-4-2);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.mw-root .mw-statusbar .mw-statusbar-item,
+.mw-root .mw-statusbar .mw-status {
+  /* .mw-status is also the padded "loading" message of the canvas; here it is a plain label */
+  padding: 0;
+  white-space: nowrap;
+}
+
+.mw-root .mw-statusbar .mw-statusbar-zoom {
+  min-width: 3.5em;
+  padding: 0 var(--size-2-2);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* ---- sidebar ---- */
+
+.mw-root .mw-sidebar {
+  display: none;
+  flex: 0 0 280px;
+  flex-direction: column;
+  width: 280px;
+  overflow-y: auto;
+  background: var(--background-secondary);
+  border-left: 1px solid var(--background-modifier-border);
+}
+
+.mw-root .mw-sidebar.is-open {
+  display: flex;
+}
+
+.mw-root .mw-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--size-4-2) var(--size-4-3);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.mw-root .mw-sidebar-title {
+  font-weight: var(--font-semibold);
+}
+
+.mw-root .mw-sidebar-empty,
+.mw-root .mw-sidebar-note {
+  padding: var(--size-4-3);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.mw-root .mw-sidebar-note {
+  padding: 0 0 var(--size-2-3);
+}
+
+.mw-root .mw-sidebar-topic {
+  padding: var(--size-4-2) var(--size-4-3) 0;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mw-root .mw-sidebar-section {
+  padding: var(--size-4-3);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.mw-root .mw-sidebar-label {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.mw-root .mw-sidebar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-2);
+}
+
+.mw-root .mw-sidebar-key {
+  flex: 0 0 96px;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.mw-root .mw-sidebar-row input[type='text'],
+.mw-root .mw-sidebar-row input[type='number'],
+.mw-root .mw-sidebar-row select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mw-root .mw-sidebar-row input[type='color'] {
+  flex: 0 0 32px;
+  height: 24px;
+  padding: 0;
+}
+
+.mw-root .mw-sidebar-toggles {
+  gap: var(--size-2-2);
+}
+
+.mw-root .mw-sidebar button.is-active {
+  background: var(--background-modifier-hover);
+  color: var(--interactive-accent);
+}
+
+/* ---- side panel (style, notes, outline ...) ---- */
+
+.mw-root .mw-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(320px, 80%);
+  padding: var(--size-4-3);
+  gap: var(--size-4-2);
+  overflow-y: auto;
+  background: var(--background-secondary);
+  border-left: 1px solid var(--background-modifier-border);
+  box-shadow: var(--shadow-s);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+}
+
+.mw-root .mw-panel.is-left {
+  right: auto;
+  left: 0;
+  border-left: none;
+  border-right: 1px solid var(--background-modifier-border);
+}
+
+.mw-root .mw-panel-title {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+}
+
+.mw-root .mw-panel textarea,
+.mw-root .mw-panel input[type='text'] {
+  width: 100%;
+}
+
+.mw-root .mw-panel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+
+/* ---- inline editor (HTML overlay positioned over the topic) ---- */
+
+.mw-root .mw-inline-editor {
+  position: absolute;
+  z-index: 10;
+  box-sizing: border-box;
+  min-width: 40px;
+  margin: 0;
+  padding: var(--size-2-2) var(--size-4-2);
+  border: 2px solid var(--interactive-accent);
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  line-height: 1.3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: none;
+  box-shadow: var(--shadow-s);
+}
+
+/* ---- brainstorm mode ---- */
+
+.mw-root .mw-brainstorm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3);
+  padding: var(--size-4-4);
+  background: var(--background-primary);
+}
+
+.mw-root .mw-brainstorm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+
+.mw-root .mw-brainstorm-timer {
+  font-size: var(--font-ui-larger);
+  font-weight: var(--font-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.mw-root .mw-brainstorm-timer.is-low {
+  color: var(--text-error);
+}
+
+.mw-root .mw-brainstorm-input {
+  width: 100%;
+  font-size: var(--font-ui-medium);
+}
+
+.mw-root .mw-brainstorm-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.mw-root .mw-brainstorm-item {
+  padding: var(--size-2-3) var(--size-4-2);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+}
+
+/* ---- misc ---- */
+
+.mw-root .mw-status,
+.mw-embed .mw-status {
+  padding: var(--size-4-4);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.mw-root .mw-error,
+.mw-embed .mw-error {
+  padding: var(--size-4-4);
+  color: var(--text-error);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mw-root .mw-topic > .mw-shape {
+    transition: stroke-width 80ms ease-out;
+  }
+}
+/* Map Weaver, obsidian layer. Append to /styles.css (the build ships one stylesheet). */
+
+.mw-popover {
+  box-shadow: var(--shadow-s);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.mw-embed .mw-embed-open {
+  background: var(--background-secondary);
+  border-radius: var(--radius-s);
+}
+
+.mw-root .mw-status.mod-warning {
+  color: var(--text-error);
+}
+
+.mw-root .mw-note-toolbar {
+  display: flex;
+  gap: var(--size-2-2);
+  margin-bottom: var(--size-2-2);
+}
+
+.mw-keymap-table td {
+  padding: var(--size-2-2) var(--size-4-3) var(--size-2-2) 0;
+}
+
+.mw-keymap-table .mw-keymap-keys {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- controls of the sidebar: same look as the host's form fields ---- */
+
+.mw-root .mw-sidebar input[type='text'],
+.mw-root .mw-sidebar input[type='number'],
+.mw-root .mw-sidebar select,
+.mw-root .mw-sidebar .mw-branch-pick,
+.mw-root .mw-sidebar button:not(.clickable-icon) {
+  box-sizing: border-box;
+  height: var(--input-height, 30px);
+  padding: var(--input-padding, 4px 8px);
+  font-family: inherit;
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+  background: var(--background-modifier-form-field, var(--background-primary));
+  border: var(--input-border-width, 1px) solid var(--background-modifier-border);
+  border-radius: var(--input-radius, var(--radius-m));
+  box-shadow: none;
+}
+
+.mw-root .mw-sidebar input[type='text']:focus-visible,
+.mw-root .mw-sidebar input[type='number']:focus-visible,
+.mw-root .mw-sidebar select:focus-visible,
+.mw-root .mw-sidebar button:focus-visible {
+  outline: none;
+  border-color: var(--background-modifier-border-focus, var(--interactive-accent));
+}
+
+.mw-root .mw-sidebar select {
+  appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+
+.mw-root .mw-sidebar input[type='color'] {
+  box-sizing: border-box;
+  height: var(--input-height, 30px);
+  padding: 2px;
+  background: var(--background-modifier-form-field, var(--background-primary));
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--input-radius, var(--radius-m));
+  cursor: pointer;
+}
+
+.mw-root .mw-sidebar button:not(.clickable-icon):hover {
+  background: var(--background-modifier-hover);
+}
+
+.mw-root .mw-sidebar button:not(.clickable-icon).is-active {
+  border-color: var(--interactive-accent);
+}
+
+/* branch form picker (seven icons like XMind) */
+
+.mw-root .mw-sidebar .mw-branch-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  cursor: pointer;
+}
+
+.mw-root .mw-sidebar .mw-branch-pick svg {
+  flex: 0 0 auto;
+}
+
+.mw-branch-menu {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: var(--size-2-2);
+  padding: var(--size-4-2);
+}
+
+.mw-branch-menu .mw-branch-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 var(--size-4-3);
+  color: var(--text-normal);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-m);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mw-branch-menu .mw-branch-option:hover {
+  background: var(--background-modifier-hover);
+}
+
+.mw-branch-menu .mw-branch-option.is-active {
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+}
+
+.mw-root .mw-sidebar-chevron {
+  display: inline-flex;
+  transition: transform 0.15s;
+}
+
+.mw-root .mw-sidebar-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mw-root .mw-sidebar-section.is-collapsed > :not(.mw-sidebar-label) {
+  display: none;
+}
+
+.mw-root .mw-sidebar-section.is-collapsed > .mw-sidebar-label {
+  margin-bottom: 0;
+}
+
+.mw-root .mw-sidebar-section.is-collapsed .mw-sidebar-chevron {
+  transform: rotate(-90deg);
+}

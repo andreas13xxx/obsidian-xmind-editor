@@ -1,0 +1,10 @@
+{
+  "id": "map-weaver",
+  "name": "Map Weaver",
+  "version": "0.1.1",
+  "minAppVersion": "1.6.0",
+  "description": "Edit and embed XMind (.xmind) mind maps. Brainstorm mode, keyboard first.",
+  "author": "andreas13xxx",
+  "isDesktopOnly": false,
+  "authorUrl": "https://github.com/andreas13xxx"
+}

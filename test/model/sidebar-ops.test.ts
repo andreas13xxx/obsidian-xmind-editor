@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { addBoundary, addRelationship, addSummary, createCommandStack, findTopic, setNumbering, setObjectStyle, setTheme } from '../../src/model';
+import { THEME_PRESETS } from '../../src/features/themes';
+import { expectUndoRedo, makeWorkbook, sheetOf } from './helpers';
+
+const S = 's1';
+
+describe('sidebar operations', () => {
+  it('numbers the children of a topic and removes it again', () => {
+    const wb = makeWorkbook();
+    const stack = createCommandStack(wb);
+    expectUndoRedo(wb, setNumbering(S, ['a'], { format: 'numeral-arabic', tiered: true }), stack);
+    expect(findTopic(sheetOf(wb), 'a1')!.numbering).toMatchObject({ format: 'numeral-arabic', tiered: true });
+    expect(findTopic(sheetOf(wb), 'a')!.numbering).toBeUndefined();
+    expectUndoRedo(wb, setNumbering(S, ['a'], undefined), stack);
+    expect(findTopic(sheetOf(wb), 'a2')!.numbering).toBeUndefined();
+  });
+
+  it('styles a boundary, a summary and a relationship', () => {
+    const wb = makeWorkbook();
+    const stack = createCommandStack(wb);
+    const b = addBoundary(S, 'a');
+    stack.execute(b);
+    const sm = addSummary(S, 'a', { start: 0, end: 1 });
+    stack.execute(sm);
+    const rel = addRelationship(S, { end1Id: 'b', end2Id: 'c' });
+    stack.execute(rel);
+    expectUndoRedo(wb, setObjectStyle(S, { kind: 'boundary', ownerId: 'a', id: b.boundaryId }, { 'line-color': '#ff0000', 'shape-class': 'org.xmind.boundaryShape.rect' }), stack);
+    expect(findTopic(sheetOf(wb), 'a')!.boundaries[0]!.style!.properties['line-color']).toBe('#ff0000');
+    expectUndoRedo(wb, setObjectStyle(S, { kind: 'summary', ownerId: 'a', id: sm.summaryId }, { 'shape-class': 'org.xmind.summaryShape.square' }), stack);
+    expectUndoRedo(wb, setObjectStyle(S, { kind: 'relationship', id: rel.relationshipId }, { 'line-pattern': 'dash' }), stack);
+    expect(sheetOf(wb).relationships[0]!.style!.properties['line-pattern']).toBe('dash');
+    expectUndoRedo(wb, setObjectStyle(S, { kind: 'relationship', id: rel.relationshipId }, { 'line-pattern': null }), stack);
+  });
+
+  it('sets and removes the theme', () => {
+    const wb = makeWorkbook();
+    const stack = createCommandStack(wb);
+    const preset = THEME_PRESETS[0]!;
+    stack.execute(setTheme(S, preset.theme));
+    expect(sheetOf(wb).theme?.id).toBe(preset.theme.id);
+    stack.undo();
+    expect(sheetOf(wb).theme).toBeUndefined();
+    stack.redo();
+    stack.execute(setTheme(S, undefined));
+    expect(sheetOf(wb).theme).toBeUndefined();
+  });
+});

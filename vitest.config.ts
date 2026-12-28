@@ -1,0 +1,13 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    include: ['test/**/*.test.ts', 'src/**/*.test.ts'],
+    environment: 'node',
+  },
+  resolve: {
+    alias: {
+      obsidian: new URL('./test/mocks/obsidian.ts', import.meta.url).pathname,
+    },
+  },
+});

@@ -1,0 +1,37 @@
+name: Release
+
+# Push a tag that equals the version in manifest.json, without a "v" (Obsidian's rule), e.g. 0.2.0.
+# Easiest way: `npm version 0.2.0` (updates manifest.json and versions.json), then `git push --follow-tags`.
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check tag, manifest and versions.json
+        run: node scripts/check-release.mjs --tag "${GITHUB_REF_NAME}"
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Check the release files
+        run: node scripts/check-release.mjs --tag "${GITHUB_REF_NAME}" --built
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" main.js manifest.json styles.css \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag

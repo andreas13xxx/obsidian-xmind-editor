@@ -1,0 +1,406 @@
+import { setIcon } from 'obsidian';
+import { t } from '../i18n';
+import type { StringKey } from '../i18n';
+import type { StylePatch } from './style-menu';
+import { openPopover, reposition } from './dom';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** What the sidebar shows for the selected topic. Colours are #rrggbb, widths and sizes in pt. */
+export interface SidebarModel {
+  /** Names of the selected topic, empty when nothing is selected. */
+  title: string;
+  fontFamily: string;
+  fontSizePt: number;
+  bold: boolean;
+  italic: boolean;
+  strike: boolean;
+  underline: boolean;
+  /** left, center or right */
+  textAlign: string;
+  /** manual, uppercase, lowercase or capitalize */
+  textTransform: string;
+  fillPattern: string;
+  borderPattern: string;
+  linePattern: string;
+  /** suffix of org.xmind.arrowShape.* */
+  arrowEnd: string;
+  arrowBegin: string;
+  tapered: boolean;
+  textColor: string;
+  fill: string | null;
+  shape: string;
+  borderColor: string | null;
+  borderWidthPt: number;
+  lineColor: string;
+  lineWidthPt: number;
+  lineClass: string;
+  /** structureClass set on the topic itself, undefined when inherited. */
+  structure: string | undefined;
+  /** Fixed width in px, undefined when the text decides. */
+  width: number | undefined;
+  opacityPct: number;
+  /** Only for the central topic: all topics of a level are equally wide. */
+  alignByLevel: boolean | undefined;
+  /** Numbering pattern of the sub-topics ('none' when they are not numbered). */
+  numberingFormat: string;
+  numberingTiered: boolean;
+}
+
+export interface SidebarHandlers {
+  apply(patch: StylePatch): void;
+  setStructure(id: string | undefined): void;
+  setWidth(px: number | undefined): void;
+  close(): void;
+}
+
+const SHAPES: ReadonlyArray<{ value: string; label: StringKey }> = [
+  { value: 'rect', label: 'style.shape.rect' },
+  { value: 'roundedRect', label: 'style.shape.roundedRect' },
+  { value: 'ellipse', label: 'style.shape.ellipse' },
+  { value: 'diamond', label: 'style.shape.diamond' },
+  { value: 'underline', label: 'style.shape.underline' },
+  { value: 'doubleUnderline', label: 'style.shape.doubleUnderline' },
+  { value: 'circle', label: 'style.shape.circle' },
+  { value: 'hexagon', label: 'style.shape.hexagon' },
+  { value: 'roundedhexagon', label: 'style.shape.roundedhexagon' },
+  { value: 'parallelogram', label: 'style.shape.parallelogram' },
+  { value: 'cloud', label: 'style.shape.cloud' },
+  { value: 'squareBracket', label: 'style.shape.squareBracket' },
+  { value: 'none', label: 'style.shape.none' },
+];
+
+const CASES: ReadonlyArray<{ value: string; label: StringKey }> = [
+  { value: 'manual', label: 'sidebar.case.manual' },
+  { value: 'uppercase', label: 'sidebar.case.uppercase' },
+  { value: 'lowercase', label: 'sidebar.case.lowercase' },
+  { value: 'capitalize', label: 'sidebar.case.capitalize' },
+];
+
+const FILL_PATTERNS: ReadonlyArray<{ value: string; label: StringKey }> = [
+  { value: 'solid', label: 'sidebar.pattern.solid' },
+  { value: 'none', label: 'sidebar.pattern.none' },
+  { value: 'solid-hand-drawn', label: 'sidebar.pattern.hand' },
+];
+
+const LINE_PATTERNS: ReadonlyArray<{ value: string; label: StringKey }> = [
+  { value: 'solid', label: 'sidebar.line.pattern.solid' },
+  { value: 'dash', label: 'sidebar.line.pattern.dash' },
+  { value: 'dot', label: 'sidebar.line.pattern.dot' },
+  { value: 'handdrawn-solid', label: 'sidebar.line.pattern.hand' },
+];
+
+const ARROWS: ReadonlyArray<{ value: string; label: StringKey }> = [
+  { value: 'none', label: 'sidebar.arrow.none' },
+  { value: 'dot', label: 'sidebar.arrow.dot' },
+  { value: 'spearhead', label: 'sidebar.arrow.spearhead' },
+  { value: 'diamond', label: 'sidebar.arrow.diamond' },
+  { value: 'square', label: 'sidebar.arrow.square' },
+  { value: 'attached', label: 'sidebar.arrow.attached' },
+];
+
+/** The seven branch forms of XMind (value = suffix of org.xmind.branchConnection.*). */
+export const BRANCH_FORMS: ReadonlyArray<{ value: string; label: StringKey }> = [
+  { value: 'roundedfold', label: 'sidebar.line.roundedfold' },
+  { value: 'fold', label: 'sidebar.line.fold' },
+  { value: 'straight', label: 'sidebar.line.straight' },
+  { value: 'arc', label: 'sidebar.line.arc' },
+  { value: 'roundedElbow', label: 'sidebar.line.roundedElbow' },
+  { value: 'elbow', label: 'sidebar.line.elbow' },
+  { value: 'curve', label: 'sidebar.line.curve' },
+];
+
+/** Small drawing of a branch form: a parent stub and two children. `paths` are the two SVG path strings. */
+function branchIcon(parent: HTMLElement, paths: readonly string[]): SVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 40 26');
+  svg.setAttribute('width', '40');
+  svg.setAttribute('height', '26');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('stroke-linecap', 'round');
+  for (const d of paths) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  }
+  parent.appendChild(svg);
+  return svg;
+}
+
+/** Fonts offered next to the one from the file. */
+const COMMON_FONTS = ['NeverMind', 'sans-serif', 'serif', 'monospace'];
+
+/**
+ * Format sidebar (like the one of XMind). Rebuilt as a whole on every change of selection or model: it has few
+ * controls, and a rebuild keeps them in sync with the file without extra bookkeeping.
+ */
+/** What a selected boundary, summary or relationship offers. */
+export interface ObjectModel {
+  kind: 'boundary' | 'summary' | 'relationship';
+  lineColor: string;
+  lineWidthPt: number;
+  linePattern: string;
+  shape: string;
+  fill: string;
+  opacityPct: number;
+  hasFill: boolean;
+}
+
+export interface SidebarExtras {
+  object: ObjectModel | undefined;
+  applyObject(patch: StylePatch): void;
+  theme: { current: string; options: ReadonlyArray<{ id: string; label: string }>; set(id: string): void };
+  setNumbering(format: string | undefined, tiered: boolean): void;
+}
+
+const NUMBER_FORMATS: ReadonlyArray<{ value: string; label: StringKey }> = [
+  { value: 'none', label: 'sidebar.numbering.none' },
+  { value: 'numeral-arabic', label: 'sidebar.numbering.arabic' },
+  { value: 'lowercase-alpha', label: 'sidebar.numbering.lowerAlpha' },
+  { value: 'uppercase-alpha', label: 'sidebar.numbering.upperAlpha' },
+  { value: 'lowercase-roman', label: 'sidebar.numbering.lowerRoman' },
+  { value: 'uppercase-roman', label: 'sidebar.numbering.upperRoman' },
+];
+
+const OBJECT_SHAPES: Record<ObjectModel['kind'], ReadonlyArray<{ value: string; prefix: string; label: StringKey }>> = {
+  boundary: [
+    { value: 'roundedRect', prefix: 'org.xmind.boundaryShape.', label: 'style.shape.roundedRect' },
+    { value: 'rect', prefix: 'org.xmind.boundaryShape.', label: 'style.shape.rect' },
+  ],
+  summary: [
+    { value: 'round', prefix: 'org.xmind.summaryShape.', label: 'sidebar.summary.round' },
+    { value: 'square', prefix: 'org.xmind.summaryShape.', label: 'sidebar.summary.square' },
+  ],
+  relationship: [
+    { value: 'curved', prefix: 'org.xmind.relationshipShape.', label: 'sidebar.rel.curved' },
+    { value: 'straight', prefix: 'org.xmind.relationshipShape.', label: 'sidebar.rel.straight' },
+  ],
+};
+
+/** Sections the user folded; kept across redraws of the sidebar. */
+const collapsedSections = new Set<StringKey>();
+
+export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, structures: ReadonlyArray<{ id: string; label: string }>, h: SidebarHandlers, branchPaths: (form: string) => string[], x2: SidebarExtras): void {
+  host.empty();
+  const head = host.createDiv({ cls: 'mw-sidebar-head' });
+  head.createSpan({ text: t('sidebar.title'), cls: 'mw-sidebar-title' });
+  const closeBtn = head.createEl('button', { cls: 'clickable-icon', attr: { type: 'button', 'aria-label': t('sidebar.toggle'), title: t('sidebar.toggle') } });
+  setIcon(closeBtn, 'x');
+  closeBtn.addEventListener('click', () => h.close());
+  let applyFn = h.apply;
+  const section = (label: StringKey): HTMLElement => {
+    const s = host.createDiv({ cls: 'mw-sidebar-section' });
+    const head = s.createDiv({ cls: 'mw-sidebar-label', attr: { role: 'button', tabindex: '0', 'aria-expanded': String(!collapsedSections.has(label)) } });
+    setIcon(head.createSpan({ cls: 'mw-sidebar-chevron' }), 'chevron-down');
+    head.createSpan({ text: t(label) });
+    s.toggleClass('is-collapsed', collapsedSections.has(label));
+    const toggle = (): void => {
+      if (collapsedSections.has(label)) collapsedSections.delete(label);
+      else collapsedSections.add(label);
+      s.toggleClass('is-collapsed', collapsedSections.has(label));
+      head.setAttribute('aria-expanded', String(!collapsedSections.has(label)));
+    };
+    head.addEventListener('click', toggle);
+    head.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggle();
+      }
+    });
+    return s;
+  };
+  const row = (parent: HTMLElement, label: StringKey): HTMLElement => {
+    const r = parent.createDiv({ cls: 'mw-sidebar-row' });
+    r.createSpan({ text: t(label), cls: 'mw-sidebar-key' });
+    return r;
+  };
+  const color = (parent: HTMLElement, value: string, prop: string, allowNone = false): void => {
+    const input = parent.createEl('input', { attr: { type: 'color', value } });
+    // A fill colour only shows when the fill pattern is solid, so setting one switches the pattern on.
+    input.addEventListener('change', () => applyFn(prop === 'svg:fill' ? { [prop]: input.value, 'fill-pattern': 'solid' } : { [prop]: input.value }));
+    if (allowNone) {
+      const none = parent.createEl('button', { text: '×', attr: { type: 'button', 'aria-label': t('style.reset'), title: t('style.reset') } });
+      none.addEventListener('click', () => applyFn(prop === 'svg:fill' ? { [prop]: null, 'fill-pattern': null } : { [prop]: null }));
+    }
+  };
+  const number = (parent: HTMLElement, value: number, prop: string, min: number, max: number, step: number): void => {
+    const input = parent.createEl('input', { attr: { type: 'number', min: String(min), max: String(max), step: String(step), value: String(+value.toFixed(1)) } });
+    input.addEventListener('change', () => {
+      const n = Number(input.value);
+      if (Number.isFinite(n) && n >= min && n <= max) applyFn({ [prop]: `${n}pt` });
+    });
+  };
+
+  const choice = (parent: HTMLElement, label: StringKey, options: ReadonlyArray<{ value: string; label: StringKey }>, value: string, prop: string, valueFor: (v: string) => string | null = (v) => v): void => {
+    const select = row(parent, label).createEl('select');
+    for (const o of options) select.createEl('option', { text: t(o.label), attr: { value: o.value } });
+    select.value = options.some((o) => o.value === value) ? value : (options[0] as { value: string }).value;
+    select.addEventListener('change', () => applyFn({ [prop]: valueFor(select.value) }));
+  };
+
+  const themeSection = (): void => {
+    const th = section('sidebar.theme');
+    const sel = row(th, 'sidebar.theme').createEl('select');
+    for (const o of x2.theme.options) sel.createEl('option', { text: o.label, attr: { value: o.id } });
+    sel.value = x2.theme.options.some((o) => o.id === x2.theme.current) ? x2.theme.current : '';
+    sel.addEventListener('change', () => x2.theme.set(sel.value));
+  };
+  if (x2.object) {
+    const o = x2.object;
+    applyFn = x2.applyObject;
+    const sec = section(o.kind === 'boundary' ? 'sidebar.boundary' : o.kind === 'summary' ? 'sidebar.summary' : 'sidebar.relationship');
+    const shapes = OBJECT_SHAPES[o.kind];
+    const ss = row(sec, 'style.shape').createEl('select');
+    for (const sh of shapes) ss.createEl('option', { text: t(sh.label), attr: { value: sh.value } });
+    ss.value = shapes.some((sh) => sh.value === o.shape) ? o.shape : (shapes[0] as { value: string }).value;
+    ss.addEventListener('change', () => {
+      const sh = shapes.find((x) => x.value === ss.value);
+      if (sh) applyFn({ 'shape-class': `${sh.prefix}${sh.value}` });
+    });
+    color(row(sec, 'style.lineColor'), o.lineColor, 'line-color', true);
+    number(row(sec, 'sidebar.lineWidth'), o.lineWidthPt, 'line-width', 0.5, 20, 0.5);
+    choice(sec, 'sidebar.linePattern', LINE_PATTERNS, o.linePattern, 'line-pattern');
+    if (o.kind === 'boundary') {
+      color(row(sec, 'style.fillColor'), o.fill, 'svg:fill', true);
+      const opIn = row(sec, 'sidebar.opacity').createEl('input', { attr: { type: 'number', min: '0', max: '100', step: '5', value: String(o.opacityPct) } });
+      opIn.addEventListener('change', () => {
+        const n = Number(opIn.value);
+        if (Number.isFinite(n) && n >= 0 && n <= 100) applyFn({ 'svg:opacity': String(n / 100) });
+      });
+    }
+    themeSection();
+    return;
+  }
+  if (!m) {
+    host.createDiv({ cls: 'mw-sidebar-empty', text: t('sidebar.noSelection') });
+    themeSection();
+    return;
+  }
+  if (m.title) host.createDiv({ cls: 'mw-sidebar-topic', text: m.title });
+
+
+  // ---- text
+  const text = section('sidebar.text');
+  const fam = row(text, 'sidebar.font');
+  const fonts = [...new Set([m.fontFamily, ...COMMON_FONTS])];
+  const listId = `mw-fonts-${Math.random().toString(36).slice(2, 8)}`;
+  const famInput = fam.createEl('input', { attr: { type: 'text', value: m.fontFamily, list: listId, spellcheck: 'false' } });
+  const dl = fam.createEl('datalist', { attr: { id: listId } });
+  for (const f of fonts) dl.createEl('option', { attr: { value: f } });
+  famInput.addEventListener('change', () => applyFn({ 'fo:font-family': famInput.value.trim() || null }));
+  text.createDiv({ cls: 'mw-sidebar-note', text: t('sidebar.fontNote') });
+  number(row(text, 'sidebar.fontSize'), m.fontSizePt, 'fo:font-size', 4, 200, 1);
+  const styleRow = text.createDiv({ cls: 'mw-sidebar-row mw-sidebar-toggles' });
+  const toggle = (label: StringKey, icon: string, on: boolean, prop: string, value: string): void => {
+    const b = styleRow.createEl('button', { cls: 'clickable-icon', attr: { type: 'button', 'aria-pressed': String(on), 'aria-label': t(label), title: t(label) } });
+    setIcon(b, icon);
+    b.toggleClass('is-active', on);
+    b.addEventListener('click', () => {
+      if (prop !== 'fo:text-decoration') return applyFn({ [prop]: on ? null : value });
+      // underline and strike-through share one property: keep the other one
+      const flags = new Set([m.underline ? 'underline' : '', m.strike ? 'line-through' : ''].filter(Boolean));
+      if (on) flags.delete(value);
+      else flags.add(value);
+      applyFn({ [prop]: flags.size ? [...flags].join(' ') : null });
+    });
+  };
+  toggle('style.bold', 'bold', m.bold, 'fo:font-weight', 'bold');
+  toggle('style.italic', 'italic', m.italic, 'fo:font-style', 'italic');
+  toggle('style.strike', 'strikethrough', m.strike, 'fo:text-decoration', 'line-through');
+  toggle('style.underline', 'underline', m.underline, 'fo:text-decoration', 'underline');
+  const alignRow = text.createDiv({ cls: 'mw-sidebar-row mw-sidebar-toggles' });
+  for (const [value, icon, label] of [['left', 'align-left', 'style.alignLeft'], ['center', 'align-center', 'style.alignCenter'], ['right', 'align-right', 'style.alignRight']] as const) {
+    const b = alignRow.createEl('button', { cls: 'clickable-icon', attr: { type: 'button', 'aria-pressed': String(m.textAlign === value), 'aria-label': t(label), title: t(label) } });
+    setIcon(b, icon);
+    b.toggleClass('is-active', m.textAlign === value);
+    b.addEventListener('click', () => applyFn({ 'fo:text-align': value }));
+  }
+  choice(text, 'sidebar.textTransform', CASES, m.textTransform, 'fo:text-transform');
+  color(row(text, 'style.textColor'), m.textColor, 'fo:color', true);
+
+  // ---- shape and fill
+  const shape = section('sidebar.shapeFill');
+  const sel = row(shape, 'style.shape').createEl('select');
+  for (const s of SHAPES) sel.createEl('option', { text: t(s.label), attr: { value: s.value } });
+  sel.value = m.shape;
+  sel.addEventListener('change', () => applyFn({ 'shape-class': `org.xmind.topicShape.${sel.value}` }));
+  choice(shape, 'sidebar.fillPattern', FILL_PATTERNS, m.fillPattern, 'fill-pattern');
+  const fillRow = row(shape, 'style.fillColor');
+  color(fillRow, m.fill ?? '#ffffff', 'svg:fill', true);
+  const noFill = fillRow.createEl('button', { text: t('sidebar.noFill'), attr: { type: 'button', 'aria-pressed': String(m.fill === null) } });
+  noFill.toggleClass('is-active', m.fill === null);
+  noFill.addEventListener('click', () => applyFn({ 'fill-pattern': m.fill === null ? null : 'none' }));
+  color(row(shape, 'sidebar.border'), m.borderColor ?? '#000000', 'border-line-color', true);
+  number(row(shape, 'sidebar.borderWidth'), m.borderWidthPt, 'border-line-width', 0, 20, 0.5);
+  choice(shape, 'sidebar.borderPattern', LINE_PATTERNS, m.borderPattern, 'border-line-pattern');
+
+  const wRow = row(shape, 'sidebar.width');
+  const wIn = wRow.createEl('input', { attr: { type: 'number', min: '20', max: '2000', step: '10', value: m.width === undefined ? '' : String(m.width), placeholder: t('sidebar.widthAuto') } });
+  wIn.addEventListener('change', () => {
+    const n = Number(wIn.value);
+    h.setWidth(wIn.value.trim() !== '' && Number.isFinite(n) && n >= 20 ? n : undefined);
+  });
+  const opRow = row(shape, 'sidebar.opacity');
+  const opIn = opRow.createEl('input', { attr: { type: 'number', min: '0', max: '100', step: '5', value: String(m.opacityPct) } });
+  opIn.addEventListener('change', () => {
+    const n = Number(opIn.value);
+    if (Number.isFinite(n) && n >= 0 && n <= 100) applyFn({ 'svg:opacity': n >= 100 ? null : String(n / 100) });
+  });
+  if (m.alignByLevel !== undefined) {
+    const al = row(shape, 'sidebar.alignByLevel').createEl('input', { attr: { type: 'checkbox' } });
+    al.checked = m.alignByLevel;
+    al.addEventListener('change', () => applyFn({ 'alignment-by-level': al.checked ? 'actived' : 'inactived' }));
+  }
+
+  // ---- branch
+  const line = section('sidebar.branch');
+  color(row(line, 'style.lineColor'), m.lineColor, 'line-color', true);
+  number(row(line, 'sidebar.lineWidth'), m.lineWidthPt, 'line-width', 0.5, 20, 0.5);
+  choice(line, 'sidebar.linePattern', LINE_PATTERNS, m.linePattern, 'line-pattern');
+  choice(line, 'sidebar.arrowBegin', ARROWS, m.arrowBegin, 'arrow-begin-class', (v) => `org.xmind.arrowShape.${v}`);
+  choice(line, 'sidebar.arrowEnd', ARROWS, m.arrowEnd, 'arrow-end-class', (v) => `org.xmind.arrowShape.${v}`);
+  const tp = row(line, 'sidebar.tapered').createEl('input', { attr: { type: 'checkbox' } });
+  tp.checked = m.tapered;
+  tp.addEventListener('change', () => applyFn({ 'line-tapered': tp.checked ? 'tapered' : 'none' }));
+  const current = BRANCH_FORMS.find((c) => c.value.toLowerCase() === m.lineClass.toLowerCase()) ?? BRANCH_FORMS[6]!;
+  const pick = row(line, 'sidebar.lineStyle').createEl('button', { cls: 'mw-branch-pick', attr: { type: 'button', 'aria-haspopup': 'true', title: t(current.label) } });
+  branchIcon(pick, branchPaths(current.value));
+  const chev = pick.createSpan({ cls: 'mw-branch-chevron' });
+  setIcon(chev, 'chevron-down');
+  pick.addEventListener('click', () => {
+    const { el, close } = openPopover(pick, 'mw-branch-menu');
+    for (const f of BRANCH_FORMS) {
+      const b = el.createEl('button', { cls: 'mw-branch-option', attr: { type: 'button', 'aria-label': t(f.label), title: t(f.label), 'aria-pressed': String(f === current) } });
+      b.toggleClass('is-active', f === current);
+      branchIcon(b, branchPaths(f.value));
+      b.addEventListener('click', () => {
+        applyFn({ 'line-class': `org.xmind.branchConnection.${f.value}` });
+        close();
+      });
+    }
+    reposition(el, pick);
+  });
+
+  // ---- structure
+  const st = section('sidebar.structure');
+  const ss = row(st, 'sidebar.structure').createEl('select');
+  ss.createEl('option', { text: t('menu.inheritStructure'), attr: { value: '' } });
+  for (const s of structures) ss.createEl('option', { text: s.label, attr: { value: s.id } });
+  ss.value = m.structure ?? '';
+  ss.addEventListener('change', () => h.setStructure(ss.value || undefined));
+
+  // ---- numbering (of the sub-topics)
+  const nu = section('sidebar.numbering');
+  const nf = row(nu, 'sidebar.numbering.format').createEl('select');
+  for (const f of NUMBER_FORMATS) nf.createEl('option', { text: t(f.label), attr: { value: f.value } });
+  nf.value = NUMBER_FORMATS.some((f) => f.value === m.numberingFormat) ? m.numberingFormat : 'none';
+  const nt = row(nu, 'sidebar.numbering.tiered').createEl('input', { attr: { type: 'checkbox' } });
+  nt.checked = m.numberingTiered;
+  const sendNumbering = (): void => x2.setNumbering(nf.value === 'none' ? undefined : nf.value, nt.checked);
+  nf.addEventListener('change', sendNumbering);
+  nt.addEventListener('change', sendNumbering);
+
+  themeSection();
+}

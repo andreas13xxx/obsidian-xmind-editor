@@ -1,0 +1,52 @@
+/**
+ * The only place in src/obsidian and src/features that imports the other layers.
+ * Every other file imports from here, so a rename in a layer is a one-file fix.
+ */
+export { readWorkbook, writeWorkbook, createEmptyWorkbook, XmindFormatError } from '../format/index';
+export { layoutSheet, layoutSheetWithWarnings, DEFAULT_LAYOUT_OPTIONS, SUPPORTED_STRUCTURES, isStructureSupported, neighbor } from '../layout/index';
+export type { LayoutResult, PlacedTopic, Rect, Side } from '../layout/index';
+export { createSheetRenderer, exportSvg, exportPng, markerIcon, resolveTopicStyle, connectorPath } from '../render/index';
+export type { ResolvedStyle } from '../render/index';
+export type { SheetRendererEx } from '../render/index';
+export type { Icon, IconShape } from '../render/icons';
+export {
+  createCommandStack,
+  findSheet,
+  findTopic,
+  getTopic,
+  parentOf,
+  addChild,
+  addSibling,
+  addSheet,
+  removeSheet,
+  renameSheet,
+  reorderSheet,
+  duplicateSheet,
+  addRelationship,
+  removeRelationship,
+  updateRelationship,
+  addBoundary,
+  removeBoundary,
+  addSummary,
+  removeSummary,
+  toggleMarker,
+  removeMarkerGroup,
+  setStructure,
+  setCustomWidth,
+  setObjectStyle,
+  setNumbering,
+  setTheme,
+  setStyleProps,
+  setNote,
+  setHref,
+  topicLink,
+  vaultLink,
+  hrefKind,
+  newId,
+  ROOT_STRUCTURE_DEFAULT,
+} from '../model/index';
+export type { EditCommandStack, Workbook, Sheet, Topic, Command } from '../model/index';
+export { CMD, COMMAND_DEFS, commandLabel, DEFAULT_KEYMAP, Keymap, Selection, EditorController, toMarkdown, CLIPBOARD_MIME } from '../interaction/index';
+export type { KeymapConfig, InlineEditOptions, ClipboardPayload } from '../interaction/index';
+export { BrainstormSession, DEFAULT_BRAINSTORM_MS } from '../modes/brainstorm/index';
+export type { BrainstormSummary, BrainstormTick } from '../modes/brainstorm/index';

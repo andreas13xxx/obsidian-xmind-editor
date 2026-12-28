@@ -1,0 +1,9 @@
+node_modules/
+main.js
+*.map
+.DS_Store
+.visual/
+
+# Sample maps, XMind screenshots and the pictures drawn from them stay on your machine (rights stay with their authors)
+test/fixtures/
+test/visual/

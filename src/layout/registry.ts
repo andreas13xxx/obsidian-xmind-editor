@@ -1,0 +1,68 @@
+import type { ConnectorShape, LayoutContext, LayoutEngine, LayoutOptions, LayoutResult, Side } from './types';
+
+/** How an engine arranges the children of a topic. */
+export type FlowKind = 'map' | 'logic' | 'tree' | 'brace' | 'org' | 'fishbone' | 'timeline' | 'timelineH';
+export type MapOrder = 'unbalanced' | 'balanced' | 'clockwise' | 'anticlockwise';
+
+export interface FlowSpec {
+  kind: FlowKind;
+  /** Direction children grow to (for `map` only used as the default). */
+  dir: Side;
+  shape: ConnectorShape;
+  order?: MapOrder;
+  /** Vertical timeline whose stages sit on alternating sides of the axis, each side stacked on its own. */
+  free?: boolean;
+}
+
+/** Built-in engines carry a `spec`; engines without it are "external" (see flow.ts). */
+export interface FlowEngine extends LayoutEngine {
+  readonly spec: FlowSpec;
+}
+
+export interface InternalContext extends LayoutContext {
+  readonly warnings: string[];
+  /** "Align by level": widest topic seen per level and side (first pass) and the widths to apply (second pass). */
+  readonly levelSeen: Map<string, number>;
+  levelFixed?: Map<string, number>;
+}
+
+export const DEFAULT_STRUCTURE = 'org.xmind.ui.map.unbalanced';
+
+const registry = new Map<string, LayoutEngine>();
+
+export function registerEngine(engine: LayoutEngine): void {
+  for (const id of engine.ids) registry.set(id, engine);
+}
+
+export function getEngine(id: string): LayoutEngine | undefined {
+  return registry.get(id);
+}
+
+export function isFlowEngine(e: LayoutEngine): e is FlowEngine {
+  return 'spec' in e;
+}
+
+export function newContext(options: LayoutOptions): InternalContext {
+  const warnings: string[] = [];
+  const result: LayoutResult = {
+    topics: new Map(),
+    connectors: [],
+    boundaries: [],
+    summaries: [],
+    bounds: { x: 0, y: 0, width: 0, height: 0 },
+  };
+  return {
+    options,
+    result,
+    warnings,
+    levelSeen: new Map(),
+    measure: options.measure,
+    engineFor(topic, inherited) {
+      const id = topic.structureClass ?? inherited;
+      const e = registry.get(id);
+      if (e) return e;
+      warnings.push(`Unknown structureClass "${id}" (topic ${topic.id}); using ${DEFAULT_STRUCTURE}.`);
+      return registry.get(DEFAULT_STRUCTURE) as LayoutEngine;
+    },
+  };
+}
