@@ -151,7 +151,7 @@ export class XmindEmbed extends Component {
     this.renderer = renderer;
     const canvas = el.createDiv({ cls: 'mw-canvas' });
     this.canvas = canvas;
-    const svg = el.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const svg = createSvg('svg');
     canvas.appendChild(svg);
     const dark = isDarkTheme(el.ownerDocument);
     const resolveResource = (p: string): Uint8Array | undefined => wb.attachments.get(p);

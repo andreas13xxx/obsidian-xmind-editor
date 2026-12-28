@@ -17,7 +17,7 @@ class FakeResizeObserver {
   disconnect(): void {}
 }
 (globalThis as Record<string, unknown>).ResizeObserver = FakeResizeObserver;
-(globalThis as Record<string, unknown>).CSS = { escape: (s: string) => s.replace(/"/g, '\\"') };
+(globalThis as Record<string, unknown>).CSS = { escape: (s: string) => s.replace(/[\\"]/g, '\\$&') };
 
 HTMLCanvasElement.prototype.getContext = (() => ({ font: '', measureText: (t: string) => ({ width: t.length * 7 }) })) as never;
 

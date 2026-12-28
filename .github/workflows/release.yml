@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -27,6 +29,13 @@ jobs:
       - run: npm run build
       - name: Check the release files
         run: node scripts/check-release.mjs --tag "${GITHUB_REF_NAME}" --built
+      - name: Attest the build provenance of the release files
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
