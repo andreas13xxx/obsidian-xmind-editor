@@ -7,6 +7,7 @@ import { drawIcon, indicatorIcon, markerIcon, progressIcon } from './icons';
 import { arrowHead, connectorPath, cubicAt, dashFor, handDrawnRect, polylinePath, rectEdgePoint, roundedRectPath, shapePath, taperedPath } from './shapes';
 import {
   type Palette,
+  type ResolvedStyle,
   type SheetIndex,
   type StyleEnv,
   buildSheetIndex,
@@ -180,7 +181,14 @@ function drawTopic(ctx: DrawCtx, pt: PlacedTopic): SVGGElement {
   const own = resolveStyle(env, topic, role);
   // table parts: the grid draws the lines, so no border and no rounded corners
   const gridStyle = pt.inGrid ? { ...own, shape: 'rect' as const, borderWidth: 0, borderColor: null } : own;
-  const style = pt.textAlign ? { ...gridStyle, textAlign: pt.textAlign } : gridStyle;
+  const aligned = pt.textAlign ? { ...gridStyle, textAlign: pt.textAlign } : gridStyle;
+  // brainstorming grid: the cell title is plain text, the sub-topics are boxes with a hard black shadow
+  const style: ResolvedStyle =
+    pt.look === 'card'
+      ? { ...aligned, shape: 'rect', fill: '#f6f6f6', borderColor: '#000000', borderWidth: 1, textColor: '#1f1f1f' }
+      : pt.look === 'title'
+        ? { ...aligned, shape: 'none', fill: null, borderColor: null, borderWidth: 0, textColor: '#333333', fontWeight: '500' }
+        : aligned;
   const g = el(doc, 'g', {
     class: `mw-topic mw-role-${role}${topic.folded ? ' mw-folded' : ''}`,
     'data-topic-id': topic.id,
@@ -191,6 +199,11 @@ function drawTopic(ctx: DrawCtx, pt: PlacedTopic): SVGGElement {
 
   if (!ctx.standalone) g.appendChild(el(doc, 'rect', { class: 'mw-hit', width: w, height: h, fill: '#000', 'fill-opacity': 0 }));
 
+  if (pt.look === 'card') {
+    const shadow = el(doc, 'rect', { class: 'mw-card-shadow', x: 6, y: 6, width: w, height: h });
+    paint(shadow, 'fill', '#000000');
+    g.appendChild(shadow);
+  }
   const underlined = style.shape === 'underline' || style.shape === 'doubleUnderline';
   const shape = el(doc, 'path', { class: 'mw-shape', d: shapePath(style.shape === 'none' ? 'roundedRect' : style.shape, w, h, role === 'central', style.borderWidth) });
   if (underlined) {
@@ -785,7 +798,8 @@ function drawGrid(ctx: DrawCtx): SVGGElement | undefined {
   const headLine = base.toLowerCase() === head.toLowerCase() ? '#000000' : base;
   if (grid.corner) cell(grid.corner, head, undefined, headLine);
   // tree table: the grid lines are grey like the title's border, not the central topic's line colour
-  if (grid.lines) grid.lines.forEach((r, i) => cell(r, null, undefined, lineColour(grid.lineOwners?.[i]), handOf(grid.lineOwners?.[i])));
+  if (grid.look === 'brainstorm') for (const r of grid.lines ?? []) cell(r, '#f2f2f2', undefined, '#e2e2e2');
+  else if (grid.lines) grid.lines.forEach((r, i) => cell(r, null, undefined, lineColour(grid.lineOwners?.[i]), handOf(grid.lineOwners?.[i])));
   for (const c of grid.columns) cell(c.rect, head, c.title, headLine);
   for (const r of grid.rows) cell(r.rect, null);
   return g;

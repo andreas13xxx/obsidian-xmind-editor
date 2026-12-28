@@ -347,3 +347,27 @@ describe('XMind 27 variants', () => {
     expect(cx(get(r, 'b2'))).toBeGreaterThan(cx(get(r, 'b')));
   });
 });
+
+describe('grid.brainstorming.root', () => {
+  it('lays the cells out in columns, with the sub-topics as cards inside their cell', () => {
+    const root = T('root', [
+      T('a', [T('a1'), T('a2'), T('a3')]),
+      T('b', [T('b1', [T('b11')])]),
+      T('c'),
+      T('d'),
+    ], { structureClass: 'org.xmind.ui.grid.brainstorming.root', extra: { extensions: [{ provider: 'org.xmind.ui.extended-style', content: { 'grid-number-of-columns': '3' } }] } });
+    const r = layoutSheetWithWarnings(sheetOf(root), options);
+    expect(r.warnings).toEqual([]);
+    const l = r.result;
+    expect(l.grid?.look).toBe('brainstorm');
+    expect(l.grid?.lines).toHaveLength(4);
+    expect(get(l, 'a').look).toBe('title');
+    expect(get(l, 'a1').look).toBe('card');
+    // the third box no longer fits next to the first two and wraps
+    expect(get(l, 'a3').rect.y).toBeGreaterThan(get(l, 'a1').rect.y);
+    expect(get(l, 'a3').rect.x).toBe(get(l, 'a1').rect.x);
+    // a fourth cell starts the second row
+    expect(get(l, 'd').rect.y).toBeGreaterThan(get(l, 'a').rect.y);
+    expect(overlappingPairs(l)).toEqual([]);
+  });
+});

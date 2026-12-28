@@ -49,6 +49,8 @@ export interface PlacedTopic {
   textInset?: number;
   /** Table title: markers at this distance from the left edge, text centred. */
   markersAside?: number;
+  /** Brainstorming grid: `title` is a cell's name, `card` a box with a black shadow. */
+  look?: 'title' | 'card';
   /** True when hidden by a folded ancestor. Hidden topics are not in the result. */
 }
 
@@ -95,6 +97,8 @@ export interface PlacedSummary {
 export interface PlacedGrid {
   /** `tree-table`: only outlined cells; no header row. Default: spreadsheet. */
   kind?: 'spreadsheet' | 'tree-table' | 'grid';
+  /** Grey cells with a thin light outline (brainstorming grid). */
+  look?: 'brainstorm';
   /** Line width of the outlined cells (grid structure, `grid-cell-border-line-width`); default 2. */
   lineWidth?: number;
   rect: Rect;
