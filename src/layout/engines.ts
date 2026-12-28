@@ -55,6 +55,15 @@ export const STRUCTURE_DEFS: readonly Def[] = [
   // the same column on the axis, and each stage brings its own structure (logic left/right) for its children.
   { id: 'org.xmind.ui.timeline.vertical', label: 'Timeline (vertical, free stages)', spec: { kind: 'timeline', dir: 'down', shape: 'straight', free: true } },
   { id: 'org.xmind.ui.timeline.vertical.btt', label: 'Timeline (vertical, upwards)', spec: { kind: 'timeline', dir: 'down', shape: 'straight', free: true, up: true } },
+  // XMind 27 (Strukturen-Test-2.xmind): right to left is the mirror image, upwards puts the head at the bottom
+  { id: 'org.xmind.ui.timeline.horizontal.rtl', label: 'Timeline (horizontal, right to left)', spec: { kind: 'timelineH', dir: 'right', shape: 'straight', onAxis: true, mirror: true } },
+  { id: 'org.xmind.ui.timeline.sided.horizontal.rtl', label: 'Timeline (sided, right to left)', spec: { kind: 'timelineH', dir: 'right', shape: 'straight', mirror: true } },
+  { id: 'org.xmind.ui.timeline.through.vertical.btt', label: 'Timeline (vertical, through, upwards)', spec: { kind: 'timeline', dir: 'down', shape: 'straight', up: true } },
+  { id: 'org.xmind.ui.timeline.through.symmetric.vertical', label: 'Timeline (vertical, symmetric)', spec: { kind: 'timeline', dir: 'down', shape: 'straight', symmetric: true } },
+  { id: 'org.xmind.ui.timeline.through.symmetric.vertical.btt', label: 'Timeline (vertical, symmetric, upwards)', spec: { kind: 'timeline', dir: 'down', shape: 'straight', symmetric: true, up: true } },
+  // XMind 27 does not know these two and draws an unbalanced map
+  { id: 'org.xmind.ui.timeline.horizontal.up', label: 'Map (as timeline.horizontal.up)', spec: { kind: 'map', dir: 'right', shape: C, order: 'unbalanced' } },
+  { id: 'org.xmind.ui.timeline.horizontal.down', label: 'Map (as timeline.horizontal.down)', spec: { kind: 'map', dir: 'right', shape: C, order: 'unbalanced' } },
   { id: 'org.xmind.ui.timeline.through.vertical', label: 'Timeline (vertical, through)', spec: { kind: 'timeline', dir: 'down', shape: 'straight' } },
 ];
 

@@ -18,6 +18,12 @@ export interface FlowSpec {
   up?: boolean;
   /** Tree whose trunk runs along the edge of the head, with the branches 47px from it (tree.branch-aligned.*). */
   edge?: boolean;
+  /** Right to left: the structure is laid out as usual and its result is mirrored at the head (timeline.*.rtl). */
+  mirror?: boolean;
+  /** Vertical timeline whose stages hang their sub-topics on both sides of the axis, split by height like a map (timeline.through.symmetric.vertical). */
+  symmetric?: boolean;
+  /** Map of a symmetric stage: a third of the sub-topics (rounded down) go left, the rest right (1 of 3 left, none of 2). */
+  leftThird?: boolean;
 }
 
 /** Built-in engines carry a `spec`; engines without it are "external" (see flow.ts). */

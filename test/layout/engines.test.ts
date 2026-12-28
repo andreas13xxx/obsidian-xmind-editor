@@ -38,7 +38,7 @@ describe('every structure', () => {
       } else if (s.id.includes('timeline.sided.horizontal')) {
         // the axis, an arrow per stop (4) and a line per child of a stop (6)
         expect(r.connectors).toHaveLength(11);
-      } else if (s.id === 'org.xmind.ui.timeline.horizontal') {
+      } else if (/^org\.xmind\.ui\.timeline\.horizontal(\.rtl)?$/.test(s.id)) {
         // the axis and a line per child of a stop (6); the stops sit on the axis and have no stub of their own
         expect(r.connectors).toHaveLength(7);
       } else expect(r.connectors.filter((c) => c.shape !== 'bracket')).toHaveLength(10);
@@ -49,7 +49,7 @@ describe('every structure', () => {
         if (!p.parentId) continue;
         const par = get(r, p.parentId);
         // the free timeline was measured on XMind: its stages sit 16px beside the axis
-        if (s.id.includes('tree') || s.id.startsWith('org.xmind.ui.timeline.vertical') || s.id === 'org.xmind.ui.timeline.horizontal') continue;
+        if (s.id.includes('tree') || s.id.startsWith('org.xmind.ui.timeline.vertical') || /^org\.xmind\.ui\.timeline\.horizontal(\.rtl)?$/.test(s.id)) continue;
         const dx = Math.max(p.rect.x - (par.rect.x + par.rect.width), par.rect.x - (p.rect.x + p.rect.width));
         const dy = Math.max(p.rect.y - (par.rect.y + par.rect.height), par.rect.y - (p.rect.y + p.rect.height));
         expect(Math.max(dx, dy)).toBeGreaterThanOrEqual(options.hGap - 0.001);
@@ -320,5 +320,30 @@ describe('XMind 27 structures seen in Strukturen-Test-2.xmind', () => {
   it('puts the title of treetable.righttitle at the right of the cells', () => {
     const { result } = layout('treetable.righttitle');
     expect(result.topics.get('Root')!.rect.x).toBeGreaterThan(result.topics.get('a')!.rect.x);
+  });
+});
+
+describe('XMind 27 variants', () => {
+  it('timeline.horizontal.rtl is the mirror image of timeline.horizontal', () => {
+    const a = layoutSheet(sheetOf(tree('org.xmind.ui.timeline.horizontal')), options);
+    const b = layoutSheet(sheetOf(tree('org.xmind.ui.timeline.horizontal.rtl')), options);
+    for (const [id, p] of a.topics) {
+      const q = get(b, id);
+      expect(q.rect.x + q.rect.width).toBeCloseTo(-p.rect.x, 3);
+      expect(q.rect.y).toBeCloseTo(p.rect.y, 3);
+    }
+  });
+
+  it('timeline.through.vertical.btt puts the first stage nearest the head, above it', () => {
+    const r = layoutSheet(sheetOf(tree('org.xmind.ui.timeline.through.vertical.btt')), options);
+    expect(cy(get(r, 'a'))).toBeLessThan(cy(get(r, 'root')));
+    expect(cy(get(r, 'b'))).toBeLessThan(cy(get(r, 'a')));
+  });
+
+  it('a symmetric timeline sends a third of the sub-topics to the left', () => {
+    const r = layoutSheet(sheetOf(tree('org.xmind.ui.timeline.through.symmetric.vertical')), options);
+    expect(cx(get(r, 'a3'))).toBeLessThan(cx(get(r, 'a')));
+    expect(cx(get(r, 'a1'))).toBeGreaterThan(cx(get(r, 'a')));
+    expect(cx(get(r, 'b2'))).toBeGreaterThan(cx(get(r, 'b')));
   });
 });

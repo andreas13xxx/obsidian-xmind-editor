@@ -10,7 +10,7 @@
  */
 import type { Boundary, Point, Summary, Topic } from '../model/types';
 import { type FlowKind, type FlowSpec, type InternalContext, isFlowEngine } from './registry';
-import type { ConnectorShape, LayoutContext, LayoutEngine, Rect, Side, TopicRole } from './types';
+import type { ConnectorShape, LayoutContext, LayoutEngine, LayoutResult, Rect, Side, TopicRole } from './types';
 
 interface Ext {
   l: number;
@@ -154,6 +154,8 @@ function childSpec(ctx: LayoutContext, parent: Node, kid: Topic, side: Side): { 
   // side of the axis it sits on (XMind 27, Strukturen-Test.xmind)
   if (!kid.structureClass && own.kind === 'timeline' && own.free && parent.depth === 0) return { spec: { kind: 'tree', dir: side, shape: 'elbow' } };
   // only the head of an upward or edge-aligned structure is special; the levels below are plain
+  // symmetric: the sub-topics of a stage are split between both sides of the axis like a map's (XMind 27, Strukturen-Test-2.xmind)
+  if (!kid.structureClass && own.kind === 'timeline' && own.symmetric && parent.depth === 0) return { spec: { kind: 'map', dir: 'right', shape: 'rounded-elbow', order: 'unbalanced', leftThird: true } };
   if (!kid.structureClass) return { spec: own.up ? { ...own, up: false } : own };
   return resolveSpec(ctx, kid, '');
 }
@@ -292,7 +294,7 @@ export function build(
     const right: Node[] = [];
     const left: Node[] = [];
     // without a stored `right-number` an unbalanced map splits by height like a clockwise one (Strukturen-Test.xmind, 5 topics: 2 right, 3 left)
-    const split = order === 'clockwise' || order === 'anticlockwise' || (order === 'unbalanced' && rn === undefined) ? balancedSplit(ctx, topic, kidRole, depth, node) : undefined;
+    const split = spec.leftThird ? attached.length - Math.floor(attached.length / 3) : order === 'clockwise' || order === 'anticlockwise' || (order === 'unbalanced' && rn === undefined) ? balancedSplit(ctx, topic, kidRole, depth, node) : undefined;
     attached.forEach((k, i) => {
       const s = split !== undefined ? (i < split ? 'right' : 'left') : sideOfMapKid(order, i, attached.length, rn);
       const kid = build(ctx, k, kidRole, depth + 1, childSpec(ctx, node, k, s), s, 'child');
@@ -315,7 +317,7 @@ export function build(
     // the sub-topics of the stages of a vertical timeline hang on alternating sides of the axis (GRAP.xmind)
     const through = spec.kind === 'timeline' && !spec.free && isHead(node) && node.link !== 'floating' && node.depth === 0;
     attached.forEach((k, i) => {
-      const s: Side = free || through ? (i % 2 === 0 ? 'right' : 'left') : kidSide;
+      const s: Side = spec.symmetric && through ? 'right' : free || through ? (i % 2 === 0 ? 'right' : 'left') : kidSide;
       node.kids.push(build(ctx, k, kidRole, depth + 1, childSpec(ctx, node, k, s), s, 'child'));
     });
     sideKids.set(spec.dir, node.kids);
@@ -532,13 +534,15 @@ function fishboneOf(ctx: LayoutContext, node: Node, vGap: number): void {
 const TIMELINE_GAP = 100;
 
 function timelineOf(node: Node): void {
+  const up = node.spec?.up === true;
   let cursor = node.h / 2 + TIMELINE_GAP;
   for (const k of node.kids) {
     alignFirstKid(k);
     k.side = 'down';
     k.rx = 0;
-    k.ry = cursor + k.ext.t;
-    cursor = k.ry + k.ext.b + TIMELINE_GAP;
+    // upwards: the first stage is nearest the head, at the bottom; a stage's own sub-topics still read downwards
+    k.ry = up ? -(cursor + k.ext.b) : cursor + k.ext.t;
+    cursor = up ? -k.ry + k.ext.t + TIMELINE_GAP : k.ry + k.ext.b + TIMELINE_GAP;
     grow(node.ext, k.rx - k.ext.l, k.rx + k.ext.r, k.ry - k.ext.t, k.ry + k.ext.b);
   }
 }
@@ -546,7 +550,7 @@ function timelineOf(node: Node): void {
 /** XMind puts the first sub-topic of a stage on the stage's own row; the rest of its subtree hangs below. */
 function alignFirstKid(k: Node): void {
   const first = k.kids[0];
-  if (!first || first.ry === 0 || k.spec?.kind === 'tree') return; // a tree chart hangs its sub-topics below the stage
+  if (!first || first.ry === 0 || k.spec?.kind === 'tree' || k.spec?.kind === 'map') return; // a tree chart hangs its sub-topics below the stage
   const dy = first.ry;
   for (const g of k.kids) g.ry -= dy;
   k.ext = { l: k.w / 2, r: k.w / 2, t: k.h / 2, b: k.h / 2 };
@@ -829,6 +833,37 @@ function linkPoints(parent: Node, pr: Rect, kid: Node, kr: Rect, hGap: number): 
 
 /** Places `node` (center cx,cy) and everything below it into ctx.result. */
 export function place(ctx: LayoutContext, node: Node, cx: number, cy: number, parent?: Node): void {
+  if (!(node.spec?.mirror && isHead(node))) return placeNode(ctx, node, cx, cy, parent);
+  const mark = snapshot(ctx.result);
+  placeNode(ctx, node, cx, cy, parent);
+  mirrorSince(ctx.result, mark, cx);
+}
+
+function snapshot(res: LayoutResult): { topics: Set<string>; connectors: number; boundaries: number; summaries: number } {
+  return { topics: new Set(res.topics.keys()), connectors: res.connectors.length, boundaries: res.boundaries.length, summaries: res.summaries.length };
+}
+
+/** Mirrors everything placed since `mark` at the vertical line x = `axis` (the text stays unmirrored; sides and alignment swap). */
+function mirrorSince(res: LayoutResult, mark: ReturnType<typeof snapshot>, axis: number): void {
+  const flip = (r: Rect): void => {
+    r.x = 2 * axis - (r.x + r.width);
+  };
+  const swap = <T extends string>(v: T | undefined): T | undefined => (v === 'left' ? ('right' as T) : v === 'right' ? ('left' as T) : v);
+  for (const [id, t] of res.topics) {
+    if (mark.topics.has(id)) continue;
+    flip(t.rect);
+    t.side = swap(t.side) as typeof t.side;
+    if (t.textAlign) t.textAlign = swap(t.textAlign);
+  }
+  for (const c of res.connectors.slice(mark.connectors)) {
+    for (const p of c.points) p.x = 2 * axis - p.x;
+    if (c.tangent) c.tangent = { x: -c.tangent.x, y: c.tangent.y };
+  }
+  for (const b of res.boundaries.slice(mark.boundaries)) flip(b.rect);
+  for (const s of res.summaries.slice(mark.summaries)) for (const p of s.bracket) p.x = 2 * axis - p.x;
+}
+
+function placeNode(ctx: LayoutContext, node: Node, cx: number, cy: number, parent?: Node): void {
   const res = ctx.result;
   const rect = rectOf(node, cx, cy);
   res.topics.set(node.topic.id, {
@@ -903,10 +938,11 @@ export function place(ctx: LayoutContext, node: Node, cx: number, cy: number, pa
   }
   if (node.spec?.kind === 'timeline' && root) {
     let prev = rect;
+    const up = node.spec.up === true;
     for (const k of node.kids) {
       place(ctx, k, cx + k.rx, cy + k.ry, node);
       const kr = rectOf(k, cx + k.rx, cy + k.ry);
-      res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx, y: prev.y + prev.height }, { x: cx, y: kr.y }], shape: 'straight', axis: 'v' });
+      res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: up ? [{ x: cx, y: prev.y }, { x: cx, y: kr.y + kr.height }] : [{ x: cx, y: prev.y + prev.height }, { x: cx, y: kr.y }], shape: 'straight', axis: 'v' });
       prev = kr;
     }
     return placeRest(ctx, node, rect, cx, cy);

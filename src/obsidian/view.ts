@@ -116,6 +116,7 @@ export class MindMapView extends FileView {
   private sidebarBtn?: HTMLElement;
   private input?: CanvasInput;
   private resizeObserver?: ResizeObserver;
+  private statusObserver?: ResizeObserver;
 
   private wb?: Workbook;
   private stack?: EditCommandStack;
@@ -239,6 +240,12 @@ export class MindMapView extends FileView {
 
     this.resizeObserver = new ResizeObserver(() => this.onResize());
     this.resizeObserver.observe(canvas);
+    // the sheet tabs end before the status bar, whatever its width is
+    const bar = stage.querySelector<HTMLElement>('.mw-statusbar');
+    if (bar) {
+      this.statusObserver = new ResizeObserver(() => stage.setCssProps({ '--mw-status-w': `${bar.offsetWidth}px` }));
+      this.statusObserver.observe(bar);
+    }
 
     this.registerEvent(this.app.vault.on('modify', (f) => { if (f instanceof TFile) this.onVaultModify(f); }));
     this.registerEvent(this.app.workspace.on('css-change', () => this.wb && this.relayout()));
@@ -249,6 +256,7 @@ export class MindMapView extends FileView {
     this.teardownSession();
     this.input?.destroy();
     this.resizeObserver?.disconnect();
+    this.statusObserver?.disconnect();
     this.renderer.dispose();
   }
 

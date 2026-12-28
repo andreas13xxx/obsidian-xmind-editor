@@ -199,7 +199,8 @@
   display: flex;
   align-items: center;
   gap: var(--size-2-2);
-  max-width: calc(100% - 330px);
+  /* the status bar (right: 56px) and a 12px gap on both sides */
+  max-width: calc(100% - var(--mw-status-w, 330px) - 56px - 36px);
   min-width: 0;
   overflow: hidden;
   padding: var(--size-2-1) var(--size-4-2);

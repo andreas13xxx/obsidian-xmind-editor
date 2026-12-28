@@ -8,6 +8,9 @@ export interface Palette {
   text: string;
   muted: string;
   accent: string;
+  /** Central topic fill, branch line colour and main topic border of a map without a theme (XMind: indigo, black, black). */
+  central: string;
+  line: string;
   onAccent: string;
   border: string;
 }
@@ -20,6 +23,8 @@ export function livePalette(dark: boolean): Palette {
         text: 'var(--text-normal, #dadada)',
         muted: 'var(--text-muted, #a0a0a0)',
         accent: 'var(--interactive-accent, #7b6cd9)',
+        central: 'var(--interactive-accent, #7b6cd9)',
+        line: 'var(--interactive-accent, #7b6cd9)',
         onAccent: 'var(--text-on-accent, #ffffff)',
         border: 'var(--background-modifier-border, #3a3a3a)',
       }
@@ -29,6 +34,8 @@ export function livePalette(dark: boolean): Palette {
         text: 'var(--text-normal, #222222)',
         muted: 'var(--text-muted, #6b7280)',
         accent: 'var(--interactive-accent, #705dcf)',
+        central: '#3949ab',
+        line: '#1f1f1f',
         onAccent: 'var(--text-on-accent, #ffffff)',
         border: 'var(--background-modifier-border, #d0d3da)',
       };
@@ -37,8 +44,8 @@ export function livePalette(dark: boolean): Palette {
 /** Concrete colours for standalone exports (no CSS variables available there). */
 export function staticPalette(dark: boolean): Palette {
   return dark
-    ? { bg: '#1e1e1e', bg2: '#262626', text: '#dadada', muted: '#a0a0a0', accent: '#7b6cd9', onAccent: '#ffffff', border: '#3a3a3a' }
-    : { bg: '#ffffff', bg2: '#f5f6f8', text: '#222222', muted: '#6b7280', accent: '#705dcf', onAccent: '#ffffff', border: '#d0d3da' };
+    ? { bg: '#1e1e1e', bg2: '#262626', text: '#dadada', muted: '#a0a0a0', accent: '#7b6cd9', central: '#7b6cd9', line: '#7b6cd9', onAccent: '#ffffff', border: '#3a3a3a' }
+    : { bg: '#ffffff', bg2: '#f5f6f8', text: '#222222', muted: '#6b7280', accent: '#705dcf', central: '#3949ab', line: '#1f1f1f', onAccent: '#ffffff', border: '#d0d3da' };
 }
 
 export type ShapeKind =
@@ -499,7 +506,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
     const colors = branchColors(env.index.map) as string[];
     fill = normColor(colors[(env.index.branch.get(topic.id) as number) % colors.length] as string);
     dataFill = true;
-  } else if (role === 'central') fill = p.accent;
+  } else if (role === 'central') fill = p.central;
   else if (role === 'sub' && get('fill-pattern') === 'solid' && isSet(get('border-line-color')) && toWidth(get('border-line-width'), 0) > 3) {
     // a solid sub topic with a thick border and no fill of its own is filled in the border colour (Steps of Problem solving.xmind: white boxes)
     fill = normColor(get('border-line-color') as string);
@@ -524,7 +531,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   // (only when that colour stands out from the map background: Notizen has a pale grey fill on a pale background and dark text)
   else if (get('fill-pattern') === 'none' && isSet(fillRaw) && fillRaw !== 'none' && standsOut(normColor(fillRaw), env.index.map['svg:fill'])) textColor = normColor(fillRaw);
   else if (fill && dataFill) textColor = contrastOn(fill) ?? p.text;
-  else if (fill === p.accent) textColor = p.onAccent;
+  else if (fill === p.central) textColor = p.onAccent;
   else textColor = (fill === null ? themeInk(env.index.map, role) ?? contrastOn(env.index.map['svg:fill'] ?? '') : undefined) ?? p.text;
   const family = get('fo:font-family');
   const alignRaw = get('fo:text-align');
@@ -542,7 +549,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
       lineColorRaw = floatLine && floatLine !== 'inherited' ? floatLine : themeRole === undefined ? undefined : env.theme?.roles[ROLE_KEY.central]?.properties['line-color'];
     }
   }
-  const lineColor = lineColorRaw && lineColorRaw !== 'inherited' ? normColor(lineColorRaw) : p.accent;
+  const lineColor = lineColorRaw && lineColorRaw !== 'inherited' ? normColor(lineColorRaw) : p.line;
   const patternRaw = (get('line-pattern') ?? 'solid').toLowerCase();
   const handDrawn = /hand/i.test(get('border-line-pattern') ?? '') || /hand/i.test(patternRaw) || /hand/i.test(get('fill-pattern') ?? '');
   const linePattern = patternRaw.includes('dot') && !patternRaw.includes('dash') ? 'dotted' : patternRaw.includes('dash') ? 'dashed' : 'solid';
@@ -565,7 +572,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   const bcInherits = layers.some((l) => l?.['border-line-color'] === 'inherited');
   const branchBorder = (role === 'main' || (role === 'sub' && bcInherits)) && colors !== undefined && branch >= 0;
   const ownShapeBorder = role === 'sub' && !bwRaw && !underlined && borderWidth > 0;
-  const borderColor = borderWidth > 0 ? (bcRaw ? normColor(bcRaw) : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' ? p.accent : p.border) : null;
+  const borderColor = borderWidth > 0 ? (bcRaw ? normColor(bcRaw) : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' ? p.line : p.border) : null;
 
   const lc = get('line-class');
 
