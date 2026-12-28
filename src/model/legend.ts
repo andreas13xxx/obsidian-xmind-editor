@@ -6,8 +6,8 @@ export interface LegendEntry {
 }
 
 export interface Legend {
-  /** Top-left corner relative to the center of the root topic. */
-  position: { x: number; y: number };
+  /** Top-left corner relative to the center of the root topic; undefined when the file stores none (the layout picks a spot). */
+  position: { x: number; y: number } | undefined;
   entries: LegendEntry[];
 }
 
@@ -85,7 +85,8 @@ export function legendOf(sheet: Sheet): Legend | undefined {
     return i < 0 ? MARKER_ORDER.length : i;
   };
   entries.sort((a, b) => rank(a.markerId) - rank(b.markerId));
-  return { position: { x: raw.position?.x ?? 0, y: raw.position?.y ?? 0 }, entries };
+  const p = raw.position;
+  return { position: typeof p?.x === 'number' && typeof p.y === 'number' ? { x: p.x, y: p.y } : undefined, entries };
 }
 
 export const LEGEND_WIDTH = 200;

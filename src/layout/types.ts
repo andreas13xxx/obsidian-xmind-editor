@@ -126,6 +126,8 @@ export interface LayoutResult {
   boundaries: PlacedBoundary[];
   summaries: PlacedSummary[];
   grid?: PlacedGrid;
+  /** Box of the marker legend, when the sheet shows one. */
+  legend?: Rect;
   bounds: Rect;
 }
 

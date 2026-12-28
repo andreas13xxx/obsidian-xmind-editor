@@ -188,7 +188,13 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
   const legend = legendOf(sheet);
   const rootRect = r.topics.get(root.id)?.rect;
   if (legend && rootRect) {
-    rects.push({ x: rootRect.x + rootRect.width / 2 + legend.position.x, y: rootRect.y + rootRect.height / 2 + legend.position.y, width: LEGEND_WIDTH, height: legendHeight(legend) });
+    // without a stored position (legend switched on here) it sits 40px right of the map, level with its top
+    const map = union(rects);
+    const box = legend.position
+      ? { x: rootRect.x + rootRect.width / 2 + legend.position.x, y: rootRect.y + rootRect.height / 2 + legend.position.y }
+      : { x: map.x + map.width + 40, y: map.y };
+    r.legend = { ...box, width: LEGEND_WIDTH, height: legendHeight(legend) };
+    rects.push(r.legend);
   }
   r.bounds = union(rects);
   return { outcome: { result: r, warnings: ctx.warnings }, ctx };

@@ -925,8 +925,8 @@ function drawLegend(ctx: DrawCtx): SVGGElement | undefined {
   const rootPlaced = ctx.layout.topics.get(ctx.sheet.rootTopic.id);
   if (!legend || !rootPlaced) return undefined;
   const { doc, env } = ctx;
-  const x = rootPlaced.rect.x + rootPlaced.rect.width / 2 + legend.position.x;
-  const y = rootPlaced.rect.y + rootPlaced.rect.height / 2 + legend.position.y;
+  const x = ctx.layout.legend?.x ?? rootPlaced.rect.x + rootPlaced.rect.width / 2 + (legend.position?.x ?? 0);
+  const y = ctx.layout.legend?.y ?? rootPlaced.rect.y + rootPlaced.rect.height / 2 + (legend.position?.y ?? 0);
   const h = legendHeight(legend);
   const g = el(doc, 'g', { class: 'mw-legend', transform: `translate(${x} ${y})` });
   const box = el(doc, 'rect', { width: LEGEND_WIDTH, height: h, rx: 8, 'stroke-width': 1 });
