@@ -28,7 +28,7 @@ Not seen in any sheet: `zones` contents (all `[]`).
 ## Topic
 Mapped: `id`, `title`, `attributedTitle` (spans `{text, fo:*...}` -> `titleSpans`), `structureClass`, `branch:"folded"` -> `folded`,
 `markers[{markerId}]`, `labels[]`, `notes{plain{content},realHTML{content}}`, `href`, `image{src,align,width,height}`,
-`numbering` (`numberFormat`,`prefix`,`suffix`,`depth` – **key names guessed, no sample**), `task` (`progress,priority,start,due` – **guessed**),
+`numbering` (`numberFormat`,`prefix`,`suffix`,`depth` – **key names guessed, no sample**), `task` (extension `org.xmind.ui.task`, field names from XMind 27's own project template: `status` todo/done, `start` and `due` in ms since 1970 UTC, `duration` ms, `progress` 0–1, `priority` number, `creator`, `assignees` member ids, `dependencies` [{type FS|SS|FF|SF, id}], `lockDuration`; meaning checked with test/suite/tasks.xmind),
 `customWidth`, `position{x,y}`, `style{id,properties}`, `boundaries[{id,range,title,style}]`, `summaries[{id,range,topicId,style}]`,
 `children{attached,detached,callout,summary,<other>}`.
 Extra (seen): `class:"topic"` (root only), `titleUnedited` (true on untouched default titles), `extensions`

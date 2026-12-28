@@ -1,6 +1,6 @@
 // Shared helpers of the sample suite generators (scripts/suite/*.mjs). Every generator is deterministic: ids come from
-// a counter and the zip entries carry a fixed date, so running the generators again gives byte-equal files and CI can
-// check that test/suite matches the scripts.
+// a counter, so running the generators again gives the same zip entries and CI can check that test/suite matches the
+// scripts (the zip's entry dates are written in local time, so the zip bytes differ between time zones).
 import { zipSync, strToU8 } from 'fflate';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -36,7 +36,13 @@ it('the committed files match the generators', () => {
   try {
     const r = spawnSync(process.execPath, ['scripts/make-suite.mjs'], { env: { ...process.env, SUITE_DIR: out }, encoding: 'utf8' });
     expect(r.status, r.stderr).toBe(0);
-    for (const g of GENERATED) expect(Buffer.from(readFileSync(join(out, g))).equals(Buffer.from(load(g))), `${g} is out of date: run npm run suite`).toBe(true);
+    // the zip entries, not the zip bytes: the entries' dates are stored in local time, which differs between machines
+    const same = (a: Uint8Array, b: Uint8Array): boolean => {
+      const x = entries(a);
+      const y = entries(b);
+      return Object.keys(x).sort().join() === Object.keys(y).sort().join() && Object.keys(x).every((k) => Buffer.from(x[k]!).equals(Buffer.from(y[k]!)));
+    };
+    for (const g of GENERATED) expect(same(new Uint8Array(readFileSync(join(out, g))), load(g)), `${g} is out of date: run npm run suite`).toBe(true);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
