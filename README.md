@@ -10,7 +10,7 @@ Map Weaver reads and writes the XMind file format itself. You do not need XMind 
 
 - **Open `.xmind` files** in a tab and edit them. Files from XMind 8 and from current XMind versions open. Saving always writes the current JSON format.
 - **Embed maps** in notes: `![[map.xmind]]`, `![[map.xmind#Sheet]]`, or with a height: `![[map.xmind|400]]`. A click opens the editor.
-- **Many structures:** map (balanced, clockwise, anticlockwise), logic chart, org chart, tree chart, brace, fishbone, timelines (horizontal and vertical), tree table and spreadsheet. A branch can use a structure of its own.
+- **Many structures:** map (balanced, clockwise, anticlockwise, floating), logic chart, org chart, tree chart (also upwards and aligned to the branch), brace, fishbone, timelines (horizontal, vertical, right to left, upwards, symmetric), tree table (title on any side), spreadsheet (XMind's matrix), grid and brainstorming grid. A branch can use a structure of its own.
 - **Looks like XMind:** themes with branch colours, shapes, hand-drawn lines, borders, arrows, tapered lines, markers, labels, numbering, notes, links, images, tasks, boundaries, summaries, relationships and floating topics.
 - **Sidebar** for the selected topic: font, text style, fill, border, shape, width, opacity, branch line and arrows, structure and numbering of sub-topics. Select a boundary, summary or relationship to change its style. Sections fold. A theme picker changes the look of the whole sheet.
 - **Brainstorm mode:** type ideas fast against a timer.
@@ -61,7 +61,7 @@ The plugin works offline. One optional setting, **Load missing fonts online** (o
 ## Limits
 
 - The look matches XMind closely, but not pixel by pixel. Fonts that XMind ships (for example NeverMind, Arvo, Avenir and Montserrat) are not included, so text can wrap a little differently.
-- The matrix and Gantt views of XMind are not drawn.
+- XMind's Gantt view (tasks on a time axis, built from start and due dates) is not drawn; maps made from XMind's Gantt templates use the grid structure and are drawn. Task dates, priority and progress of XMind 27 are kept but not shown.
 - Unknown parts of a file are kept, but not shown.
 
 ## Develop
