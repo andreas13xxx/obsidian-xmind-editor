@@ -381,3 +381,15 @@ describe('treetable.bottomtitle', () => {
     expect(get(r, 'a').textAlign).toBeUndefined();
   });
 });
+
+describe('legend without a stored position', () => {
+  it('sits beside the map instead of on the central topic', () => {
+    const root = T('root', [T('a', [], { markers: [{ markerId: 'priority-1', extra: {} }] } as never)], { structureClass: 'org.xmind.ui.logic.right' });
+    const sheet = sheetOf(root);
+    sheet.extra['legend'] = { visibility: 'visible' };
+    const r = layoutSheet(sheet, options);
+    const a = get(r, 'a').rect;
+    expect(r.legend).toBeDefined();
+    expect(r.legend!.x).toBeGreaterThanOrEqual(a.x + a.width + 40);
+  });
+});
