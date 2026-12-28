@@ -24,12 +24,13 @@ export const TREETABLE_IDS = ['org.xmind.ui.treetable.toptitle'];
 export const TREETABLE_LEFT_IDS = ['org.xmind.ui.treetable'];
 /** The same table with the title column at the right (org.xmind.ui.treetable.righttitle, XMind 27 screenshot of Strukturen-Test-2.xmind). */
 export const TREETABLE_RIGHT_IDS = ['org.xmind.ui.treetable.righttitle'];
-/** The title as a bar under the table (org.xmind.ui.treetable.bottomtitle, XMind 27 screenshot): leaves are right-aligned. The screenshot is zoomed about 1.2 (its text is 1.2 times ours): rows 60px, the first column 175px, the others 137px, the bar 146px. */
+/** The title as a bar under the table (org.xmind.ui.treetable.bottomtitle, XMind 27 screenshot at 100 %): leaves are right-aligned; rows 50px, a row of a main topic at least 63px, the first column 157px, the others 107px, the bar 121px. */
 export const TREETABLE_BOTTOM_IDS = ['org.xmind.ui.treetable.bottomtitle'];
-const BOTTOM_FIRST_COL_W = 175;
-const BOTTOM_COL_W = 137;
-const BOTTOM_ROW_H = 60;
-const BOTTOM_TITLE_H = 146;
+const BOTTOM_FIRST_COL_W = 157;
+const BOTTOM_COL_W = 107;
+const BOTTOM_ROW_H = 50;
+const BOTTOM_MAIN_ROW_H = 63;
+const BOTTOM_TITLE_H = 121;
 const LEFT_TITLE_W = 420;
 const LEFT_COL_W = 360;
 /** With the title at the right (XMind 27 screenshot: columns about 2.5 rows wide, the title 7.4 rows) the table is compact. */
@@ -118,7 +119,7 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
       const m = ctx.measure(c.topic, role, { textWidth: Math.max(20, span(c) - CELL_INSET * 2) });
       const h = m.height + (m.below ?? 0) + CELL_VPAD;
       heights.set(c.topic.id, h);
-      if (c.rows === 1) rowH[c.row] = Math.max(rowH[c.row] as number, h);
+      if (c.rows === 1) rowH[c.row] = Math.max(rowH[c.row] as number, h, bottom && c.col === 0 ? BOTTOM_MAIN_ROW_H : 0);
     }
     // a tall cell over several rows widens its last row
     for (const c of cells) {

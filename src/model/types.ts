@@ -207,6 +207,23 @@ export function hasTopicTheme(theme: Theme | undefined): boolean {
   return !!theme && Object.keys(theme.roles).some((k) => k !== 'map');
 }
 
+/**
+ * A theme without a skeleton: it brings colours only (XMind 27 colour themes such as "Dawn" or "Rainbow"), no shape
+ * or line form for the central, main or sub topics. XMind then draws its default skeleton: rounded boxes without a
+ * border for main topics, sub-topics as text on an underline, curves from the centre and rounded elbows below.
+ */
+export function hasSkeleton(theme: Theme | undefined): boolean {
+  if (!hasTopicTheme(theme)) return false;
+  return ['centralTopic', 'mainTopic', 'subTopic'].some((k) => {
+    const p = theme?.roles[k]?.properties;
+    return !!p && (isSetValue(p['shape-class']) || isSetValue(p['line-class']));
+  });
+}
+
+function isSetValue(v: unknown): boolean {
+  return typeof v === 'string' && v !== '' && v !== 'inherited';
+}
+
 export function createTopic(title: string, partial: Partial<Topic> = {}): Topic {
   return {
     id: newId(),

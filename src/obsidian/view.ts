@@ -488,6 +488,9 @@ export class MindMapView extends FileView {
     const { width, height } = this.canvasSize();
     if (!this.svg || width <= 0 || height <= 0) return;
     this.svg.setAttribute('viewBox', this.viewport.viewBox(width, height));
+    // the dot grid lies on the map: it moves and zooms with it (24 map px apart)
+    const step = 24 * this.viewport.scale;
+    this.svg.setCssProps({ '--mw-dot-step': `${step}px`, '--mw-dot-x': `${-this.viewport.x * this.viewport.scale}px`, '--mw-dot-y': `${-this.viewport.y * this.viewport.scale}px` });
     this.viewports.set(this.sheetId, { x: this.viewport.x, y: this.viewport.y, scale: this.viewport.scale });
     this.updateCounts();
   }
@@ -660,11 +663,16 @@ export class MindMapView extends FileView {
         if (target) this.exec(() => setObjectStyle(this.sheetId, target, patch));
       },
       theme: {
-        current: this.currentSheet().theme?.id ?? '',
+        // a theme XMind saved has no id of its own, only the colour theme it came from
+        current: this.currentSheet().theme?.id ?? this.currentSheet().theme?.colorThemeId ?? '',
         options: [
           { id: '', label: t('style.reset') },
-          ...(this.currentSheet().theme && !THEME_PRESETS.some((p) => p.theme.id === this.currentSheet().theme?.id) ? [{ id: this.currentSheet().theme?.id ?? 'file', label: t('sidebar.theme.file') }] : []),
-          ...THEME_PRESETS.map((p) => ({ id: p.theme.id ?? p.id, label: p.label })),
+          ...((): Array<{ id: string; label: string }> => {
+            const th = this.currentSheet().theme;
+            const key = th?.id ?? th?.colorThemeId;
+            return th && !THEME_PRESETS.some((p) => p.theme.id === key) ? [{ id: key ?? 'file', label: t('sidebar.theme.file') }] : [];
+          })(),
+          ...THEME_PRESETS.map((p) => ({ id: p.theme.id ?? p.id, label: getLang() === 'de' ? (p.labelDe ?? p.label) : p.label })),
         ],
         set: (id) => {
           const preset = THEME_PRESETS.find((p) => p.theme.id === id);
@@ -683,8 +691,15 @@ export class MindMapView extends FileView {
           const v = this.currentSheet().theme?.roles['map']?.properties['multi-line-colors'];
           return typeof v === 'string' && v !== 'none' && v.trim() !== '';
         })(),
-        // switching on uses XMind's rainbow colours (a theme's own list cannot come back once switched off)
-        setRainbow: (on) => this.exec(() => setMapProp(this.sheetId, 'multi-line-colors', on ? RAINBOW : 'none')),
+        // switching on takes the branch colours of the preset or XMind colour theme the sheet's theme came from (its
+        // `color-list` is a different palette in XMind's themes), else XMind's rainbow colours
+        setRainbow: (on) => {
+          const th = this.currentSheet().theme;
+          const key = th?.id ?? th?.colorThemeId;
+          const own = THEME_PRESETS.find((p) => p.theme.id === key)?.theme.roles['map']?.properties['multi-line-colors'];
+          const colors = typeof own === 'string' && own.trim() && own !== 'none' ? own : RAINBOW;
+          this.exec(() => setMapProp(this.sheetId, 'multi-line-colors', on ? colors : 'none'));
+        },
         tapered: this.currentSheet().theme?.roles['map']?.properties['line-tapered'] === 'tapered',
         setTapered: (on) => this.exec(() => setMapProp(this.sheetId, 'line-tapered', on ? 'tapered' : undefined)),
         alignByLevel: alignByLevelOf(this.currentSheet()),

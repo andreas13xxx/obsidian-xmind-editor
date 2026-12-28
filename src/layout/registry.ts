@@ -22,8 +22,8 @@ export interface FlowSpec {
   mirror?: boolean;
   /** Vertical timeline whose stages hang their sub-topics on both sides of the axis, split by height like a map (timeline.through.symmetric.vertical). */
   symmetric?: boolean;
-  /** Map of a symmetric stage: a third of the sub-topics (rounded down) go left, the rest right (1 of 3 left, none of 2). */
-  leftThird?: boolean;
+  /** Map of a symmetric stage: from three sub-topics on, half of them (rounded down) go left (see symmetricLeft). */
+  symmetricSplit?: boolean;
 }
 
 /** Built-in engines carry a `spec`; engines without it are "external" (see flow.ts). */

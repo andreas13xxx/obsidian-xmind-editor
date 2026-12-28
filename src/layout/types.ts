@@ -49,8 +49,8 @@ export interface PlacedTopic {
   textInset?: number;
   /** Table title: markers at this distance from the left edge, text centred. */
   markersAside?: number;
-  /** Brainstorming grid: `title` is a cell's name, `card` a box with a black shadow. */
-  look?: 'title' | 'card';
+  /** Brainstorming grid: `title` is a cell's name, `card` a box with a black shadow, `hidden` the central topic XMind does not draw. */
+  look?: 'title' | 'card' | 'hidden';
   /** True when hidden by a folded ancestor. Hidden topics are not in the result. */
 }
 
@@ -101,6 +101,8 @@ export interface PlacedGrid {
   kind?: 'spreadsheet' | 'tree-table' | 'grid';
   /** Grey cells with a thin light outline (brainstorming grid). */
   look?: 'brainstorm';
+  /** Line pattern of the outlined cells (grid structure, `grid-cell-border-line-pattern`, e.g. `dash`); default solid. */
+  linePattern?: string;
   /** Line width of the outlined cells (grid structure, `grid-cell-border-line-width`); default 2. */
   lineWidth?: number;
   rect: Rect;

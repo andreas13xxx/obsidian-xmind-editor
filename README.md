@@ -25,9 +25,16 @@ Map Weaver reads and writes the XMind file format itself. You do not need XMind 
 
 ### Community plugins
 
-Map Weaver is not yet in the community plugin list. Use one of the ways below until it is.
+1. Open *Settings → Community plugins* and turn off *Restricted mode* if it is on.
+2. Select *Browse*, search for **Map Weaver** and select *Install*.
+3. Select *Enable*.
+
+Or open [Map Weaver in the plugin directory](https://obsidian.md/plugins?id=map-weaver).
 
 ### With BRAT
+
+For test versions before a release:
+
 
 1. Install the [BRAT](https://github.com/TfTHacker/obsidian42-brat) plugin.
 2. Run *BRAT: Add a beta plugin for testing* and enter `andreas13xxx/obsidian-xmind-editor`.
