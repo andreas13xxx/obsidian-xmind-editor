@@ -61,7 +61,7 @@ export function createTextWidth(doc: Document): TextWidthFn {
       ctx =
         typeof OffscreenCanvas !== 'undefined'
           ? (new OffscreenCanvas(1, 1).getContext('2d'))
-          : (doc.createElement('canvas').getContext('2d'));
+          : (createEl('canvas').getContext('2d'));
     } catch (e) {
       console.error('[map-weaver] canvas text measurement unavailable', e);
       ctx = null;
@@ -990,7 +990,7 @@ export async function exportPng(wb: Workbook, sheet: Sheet, layout: LayoutResult
   });
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
   await loaded;
-  const canvas = doc.createElement('canvas');
+  const canvas = createEl('canvas');
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
   const c2d = canvas.getContext('2d');

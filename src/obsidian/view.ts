@@ -574,8 +574,9 @@ export class MindMapView extends FileView {
     const m = fill && /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(fill.trim());
     if (!m) {
       // no background in the file: XMind shows white paper
-      stage.style.setProperty('--mw-surface', '#ffffff');
-      stage.style.setProperty('--mw-surface-text', '#1f1f1f');
+      // (white and dark text are the defaults of .mw-stage in styles.css)
+      stage.style.removeProperty('--mw-surface');
+      stage.style.removeProperty('--mw-surface-text');
       return;
     }
     const n = parseInt(m[1]!, 16);

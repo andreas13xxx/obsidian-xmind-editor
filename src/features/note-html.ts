@@ -8,7 +8,7 @@ const ALLOWED = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'U
 /** The cleaned note as DOM nodes (a detached <div>). */
 export function sanitizeNoteNodes(html: string, doc: Document): HTMLElement {
   const src = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
-  const out = doc.createElement('div');
+  const out = createDiv();
   const copy = (from: Node, to: Node): void => {
     for (const n of Array.from(from.childNodes)) {
       if (n.nodeType === 3) to.appendChild(doc.createTextNode(n.textContent ?? ''));
@@ -16,7 +16,7 @@ export function sanitizeNoteNodes(html: string, doc: Document): HTMLElement {
         const e = n as Element;
         if (e.tagName === 'SCRIPT' || e.tagName === 'STYLE') continue;
         if (ALLOWED.has(e.tagName)) {
-          const c = doc.createElement(e.tagName.toLowerCase());
+          const c = createEl(e.tagName.toLowerCase() as 'span');
           copy(e, c);
           to.appendChild(c);
         } else copy(e, to);
@@ -76,11 +76,11 @@ export function noteHtmlToPlain(html: string, doc: Document): string {
 
 /** Plain text -> simple HTML (escaped, one <div> per line). */
 function plainToNoteNodes(text: string, doc: Document): HTMLElement {
-  const root = doc.createElement('div');
+  const root = createDiv();
   for (const line of text.split('\n')) {
-    const d = doc.createElement('div');
+    const d = createDiv();
     if (line) d.textContent = line;
-    else d.appendChild(doc.createElement('br'));
+    else d.appendChild(createEl('br'));
     root.appendChild(d);
   }
   return root;

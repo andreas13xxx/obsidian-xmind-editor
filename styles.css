@@ -67,10 +67,16 @@
   cursor: pointer;
 }
 
+/* Theme-coloured strokes (see paint() in render/svg.ts); the hover and selection rules below come later and win. */
+:is(.mw-root, .mw-embed, .mw-svg) [style*='--mw-stroke'],
+.mw-svg[style*='--mw-stroke'] {
+  stroke: var(--mw-stroke);
+}
+
 /* Hover affordance: edit mode only. */
 .mw-root .mw-svg:not(.mw-readonly) .mw-topic:hover > .mw-shape {
-  stroke: var(--interactive-accent-hover) !important;
-  stroke-width: 2px !important;
+  stroke: var(--interactive-accent-hover);
+  stroke-width: 2px;
   stroke-opacity: 0.7;
 }
 
@@ -82,8 +88,8 @@
 /* Selection and focus ring. */
 .mw-root .mw-topic.mw-selected > .mw-shape,
 .mw-embed .mw-topic.mw-selected > .mw-shape {
-  stroke: var(--interactive-accent) !important;
-  stroke-width: 3px !important;
+  stroke: var(--interactive-accent);
+  stroke-width: 3px;
   stroke-opacity: 1;
   filter: drop-shadow(0 0 3px var(--interactive-accent));
 }
@@ -91,7 +97,7 @@
 .mw-root .mw-relationship.mw-selected .mw-rel-line,
 .mw-root .mw-boundary.mw-selected .mw-boundary-shape,
 .mw-root .mw-summary.mw-selected {
-  stroke: var(--interactive-accent) !important;
+  stroke: var(--interactive-accent);
   filter: drop-shadow(0 0 3px var(--interactive-accent));
 }
 
@@ -100,8 +106,8 @@
 }
 
 .mw-root .mw-drop-target > .mw-shape {
-  stroke: var(--interactive-accent) !important;
-  stroke-width: 3px !important;
+  stroke: var(--interactive-accent);
+  stroke-width: 3px;
   stroke-dasharray: 5 3;
 }
 
@@ -119,6 +125,9 @@
 }
 
 .mw-root .mw-stage {
+  /* default paper colour for the floating bars when the map has no background of its own */
+  --mw-surface: #fff;
+  --mw-surface-text: #1f1f1f;
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
@@ -464,6 +473,7 @@
 }
 
 .mw-root .mw-brainstorm-item {
+  margin-left: calc(var(--mw-indent, 0) * 16px);
   padding: var(--size-2-3) var(--size-4-2);
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s);
