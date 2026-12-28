@@ -770,3 +770,36 @@
   background-size: var(--mw-dot-step, 24px) var(--mw-dot-step, 24px);
   background-position: var(--mw-dot-x, 0) var(--mw-dot-y, 0);
 }
+
+/* ---- Gantt chart (read-only), colours of XMind 27's chart ---- */
+.mw-gantt-modal {
+  width: min(96vw, 1400px);
+  max-width: none;
+}
+.mw-gantt {
+  overflow: auto;
+  max-height: 75vh;
+}
+.mw-gantt-svg {
+  display: block;
+  font-family: var(--font-interface);
+  font-size: 12px;
+}
+.mw-gantt-head { fill: var(--background-secondary); }
+.mw-gantt-summary-row { fill: var(--background-modifier-hover); }
+.mw-gantt-grid { stroke: var(--background-modifier-border); stroke-width: 1; }
+.mw-gantt-split { stroke: var(--background-modifier-border-hover); stroke-width: 2; }
+.mw-gantt-th, .mw-gantt-month { fill: var(--text-normal); font-weight: 600; }
+.mw-gantt-day { fill: var(--text-muted); font-size: 11px; }
+.mw-gantt-td { fill: var(--text-normal); }
+.mw-gantt-td.is-summary { font-weight: 600; }
+.mw-gantt-td.is-dim { fill: var(--text-muted); }
+.mw-gantt-bar-bg { fill: #f8bd88; }
+.mw-gantt-bar-done { fill: #f5923c; }
+.mw-gantt-bar.is-summary .mw-gantt-bar-bg { fill: #a9aef5; stroke: #6f6cf0; stroke-width: 1; }
+.mw-gantt-bar.is-summary .mw-gantt-bar-done { fill: #6f6cf0; }
+.mw-gantt-bar-text { fill: #5a3412; font-size: 11px; pointer-events: none; }
+.mw-gantt-bar.is-summary .mw-gantt-bar-text { fill: #2f1fa0; }
+.mw-gantt-dep { fill: none; stroke: var(--text-muted); stroke-width: 1.2; }
+.mw-gantt-dep-head { fill: var(--text-muted); }
+.mw-gantt-empty { color: var(--text-muted); padding: var(--size-4-4); }

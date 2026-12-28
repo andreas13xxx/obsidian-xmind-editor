@@ -33,3 +33,17 @@ describe('planned tasks (XMind 27, tasks.xmind)', () => {
     expect(plannedTaskOf(task('m', '2027-02-18', 0))!.days).toBe(1);
   });
 });
+
+describe('Gantt rows', () => {
+  it('lists the planned tasks in outline order with summaries, days and dependencies', async () => {
+    const { ganttRows } = await import('../../src/model/task');
+    const a = task('a', '2027-02-01', 3);
+    const b = task('b', '2027-02-04', 2);
+    (b.task!.extra as Record<string, unknown>)['dependencies'] = [{ type: 'FS', id: 'a' }, { type: 'XX', id: 'a' }];
+    const root = createTopic('root', { id: 'root' });
+    root.children.attached = [task('Planung', '2027-02-01', 9, 0, [a, b]), createTopic('kein Task', { id: 'k' })];
+    const rows = ganttRows(root);
+    expect(rows.map((r) => [r.title, r.depth, r.summary, r.days])).toEqual([['Planung', 0, true, 5], ['a', 1, false, 3], ['b', 1, false, 2]]);
+    expect(rows[2]!.dependencies).toEqual([{ type: 'FS', id: 'a' }]);
+  });
+});

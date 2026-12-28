@@ -94,6 +94,12 @@ export const en = {
   'menu.removeMarkers': 'Remove all markers',
 
   // sheets
+  'gantt.title': 'Gantt chart',
+  'gantt.empty': 'This sheet has no planned tasks with a start date.',
+  'gantt.name': 'Task',
+  'gantt.start': 'Start',
+  'gantt.duration': 'Days',
+  'toolbar.gantt': 'Gantt chart',
   'sheet.add': 'Add sheet',
   'sheet.scrollLeft': 'Scroll sheets left',
   'sheet.scrollRight': 'Scroll sheets right',
@@ -366,6 +372,12 @@ export const de: Record<StringKey, string> = {
   'menu.markers': 'Marker',
   'menu.removeMarkers': 'Alle Marker entfernen',
 
+  'gantt.title': 'Gantt-Diagramm',
+  'gantt.empty': 'Dieses Blatt hat keine geplanten Aufgaben mit Startdatum.',
+  'gantt.name': 'Aufgabenname',
+  'gantt.start': 'Startdatum',
+  'gantt.duration': 'Dauer',
+  'toolbar.gantt': 'Gantt-Diagramm',
   'sheet.add': 'Blatt hinzufügen',
   'sheet.scrollLeft': 'Blätter nach links scrollen',
   'sheet.scrollRight': 'Blätter nach rechts scrollen',

@@ -47,3 +47,55 @@ export function plannedTaskOf(t: Topic): PlannedTask | undefined {
   const assignees = Array.isArray(f['assignees']) ? (f['assignees'] as unknown[]).filter((a): a is string => typeof a === 'string') : [];
   return { priority: num(f['priority']), progress: Math.max(0, Math.min(1, progress)), start, due: start !== undefined ? due ?? start : undefined, days, assignees };
 }
+
+/** One row of the Gantt chart. */
+export interface GanttRow {
+  id: string;
+  title: string;
+  depth: number;
+  /** Has planned sub-tasks (drawn as a summary bar). */
+  summary: boolean;
+  /** First and last day of the bar, as UTC midnight in ms (both days are covered). */
+  first: number;
+  last: number;
+  /** Days the bar covers. */
+  days: number;
+  progress: number;
+  dependencies: Array<{ type: 'FS' | 'SS' | 'FF' | 'SF'; id: string }>;
+}
+
+const dayOf = (ms: number): number => Math.floor(ms / DAY) * DAY;
+
+/**
+ * The planned tasks of a sheet in outline order, as XMind 27's Gantt chart lists them (screenshot of tasks.xmind): a
+ * summary row for every task with planned sub-tasks, its bar from the first sub-task's start to the last one's end.
+ * Tasks without a start are left out.
+ */
+export function ganttRows(root: Topic): GanttRow[] {
+  const rows: GanttRow[] = [];
+  const walk = (t: Topic, depth: number): void => {
+    const p = plannedTaskOf(t);
+    const kids = t.children.attached;
+    if (p && p.start !== undefined) {
+      const first = dayOf(p.start);
+      const last = Math.max(first, dayOf(p.due ?? p.start));
+      const deps = fields(t)?.['dependencies'];
+      rows.push({
+        id: t.id,
+        title: t.title,
+        depth,
+        summary: kids.some(isPlannedTask),
+        first,
+        last,
+        days: Math.round((last - first) / DAY) + 1,
+        progress: p.progress,
+        dependencies: Array.isArray(deps)
+          ? (deps as Array<{ type?: unknown; id?: unknown }>).flatMap((d) => (typeof d?.id === 'string' && ['FS', 'SS', 'FF', 'SF'].includes(String(d.type)) ? [{ type: d.type as GanttRow['dependencies'][number]['type'], id: d.id }] : []))
+          : [],
+      });
+      for (const k of kids) walk(k, depth + 1);
+    } else for (const k of kids) walk(k, depth);
+  };
+  walk(root, 0);
+  return rows;
+}

@@ -61,7 +61,7 @@ The plugin works offline. One optional setting, **Load missing fonts online** (o
 ## Limits
 
 - The look matches XMind closely, but not pixel by pixel. Fonts that XMind ships (for example NeverMind, Arvo, Avenir and Montserrat) are not included, so text can wrap a little differently.
-- XMind's Gantt view (tasks on a time axis, built from start and due dates) is not drawn; maps made from XMind's Gantt templates use the grid structure and are drawn. Task dates, priority and progress of XMind 27 are kept but not shown.
+- The Gantt chart (toolbar button or the command *Gantt chart*) shows the planned tasks of a sheet, read-only: dates and durations are changed in XMind. Maps from XMind's Gantt templates use the grid structure and are drawn as maps.
 - Unknown parts of a file are kept, but not shown.
 
 ## Develop

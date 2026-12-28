@@ -10,6 +10,7 @@ import { openMarkerPicker } from '../features/marker-picker';
 import { NoteModal } from '../features/note-modal';
 import { PromptModal } from '../features/prompt-modal';
 import { renderSheetTabs } from '../features/sheet-tabs';
+import { GanttModal } from '../features/gantt';
 import { renderSidebar } from '../features/sidebar';
 import type { ObjectModel } from '../features/sidebar';
 import { THEME_PRESETS } from '../features/themes';
@@ -559,6 +560,7 @@ export class MindMapView extends FileView {
       { id: 'style', icon: 'palette', label: t('toolbar.style'), onClick: (b) => this.openStyle(b) },
       { sep: true },
       { id: 'brainstorm', icon: 'lightbulb', label: t('toolbar.brainstorm'), onClick: () => this.toggleBrainstorm() },
+      { id: 'gantt', icon: 'gantt-chart', label: t('toolbar.gantt'), onClick: () => this.openGantt() },
       { sep: true },
       { id: 'undo', icon: 'undo-2', label: t('toolbar.undo'), onClick: run(CMD.undo) },
       { id: 'redo', icon: 'redo-2', label: t('toolbar.redo'), onClick: run(CMD.redo) },
@@ -631,6 +633,11 @@ export class MindMapView extends FileView {
     const kids = [...t0.children.attached, ...t0.children.detached, ...t0.children.callout, ...t0.children.summary] as Array<typeof t0>;
     for (const k of kids) n += this.countTopics(k);
     return n;
+  }
+
+  /** Read-only Gantt chart of the current sheet's planned tasks. */
+  openGantt(): void {
+    if (this.wb) new GanttModal(this.app, this.currentSheet().rootTopic).open();
   }
 
   private renderSidebarNow(): void {
