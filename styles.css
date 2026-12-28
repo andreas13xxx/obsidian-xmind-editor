@@ -67,6 +67,12 @@
   cursor: pointer;
 }
 
+/* Theme-coloured strokes (see paint() in render/svg.ts); the hover and selection rules below come later and win. */
+.mw-root [style*='--mw-stroke'],
+.mw-embed [style*='--mw-stroke'] {
+  stroke: var(--mw-stroke);
+}
+
 /* Hover affordance: edit mode only. */
 .mw-root .mw-svg:not(.mw-readonly) .mw-topic:hover > .mw-shape {
   stroke: var(--interactive-accent-hover);

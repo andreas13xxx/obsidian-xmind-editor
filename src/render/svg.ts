@@ -22,8 +22,11 @@ export function el<K extends keyof SVGElementTagNameMap>(
 export function paint(e: Element, prop: string, value: string | undefined): void {
   if (value === undefined) return;
   if (value.includes('var(')) {
+    // A stroke goes into a custom property that styles.css applies ([style*='--mw-stroke']), so that the
+    // hover and selection rules can still override it without !important.
+    const decl = prop === 'stroke' ? `--mw-stroke:${value}` : `${prop}:${value}`;
     const old = e.getAttribute('style') ?? '';
-    e.setAttribute('style', `${old}${old && !old.endsWith(';') ? ';' : ''}${prop}:${value};`);
+    e.setAttribute('style', `${old}${old && !old.endsWith(';') ? ';' : ''}${decl};`);
   } else {
     e.setAttribute(prop, value);
   }
