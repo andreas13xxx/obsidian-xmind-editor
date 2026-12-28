@@ -779,7 +779,7 @@ export class MindMapView extends FileView {
       textTransform: st.textTransform,
       fillPattern: String(own['fill-pattern'] ?? (st.fill === null ? 'none' : st.handDrawn ? 'solid-hand-drawn' : 'solid')),
       borderPattern: String(own['border-line-pattern'] ?? 'solid'),
-      linePattern: String(own['line-pattern'] ?? (st.linePattern === 'dashed' ? 'dash' : st.linePattern === 'dotted' ? 'dot' : 'solid')),
+      linePattern: String(own['line-pattern'] ?? (st.linePattern === 'dashed' ? 'dash' : st.linePattern === 'dotted' ? 'dot' : st.linePattern)),
       numberingFormat: this.childNumbering(topic)?.format ?? 'none',
       numberingTiered: this.childNumbering(topic)?.tiered === true,
       gridColumns: this.isGridHead(topic) ? gridColumns(topic) : undefined,

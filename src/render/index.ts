@@ -4,10 +4,12 @@ import type { Point, Sheet, StyleProps, Topic, Workbook } from '../model/types';
 import { type TextWidthFn, DEFAULT_IMAGE, ICON, imageFit, layoutContent } from './content';
 import { LEGEND_HEAD, LEGEND_ROW, LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
 import { drawIcon, indicatorIcon, markerIcon, progressIcon } from './icons';
-import { arrowHead, connectorPath, cubicAt, dashFor, handDrawnRect, polylinePath, rectEdgePoint, roundedRectPath, shapePath, taperedPath } from './shapes';
+import { arrowHead, bracePath, connectorPath, cubicAt, dashFor, handDrawnRect, polylinePath, rectEdgePoint, roundedRectPath, shapePath, taperedPath } from './shapes';
 import {
   type Palette,
+  type LinePattern,
   type ResolvedStyle,
+  parseLinePattern,
   type SheetIndex,
   type StyleEnv,
   buildSheetIndex,
@@ -121,7 +123,7 @@ const CONNECTOR_CLASS: Record<string, ConnectorShape> = {
   arc: 'arc',
 };
 
-function lineAttrs(e: Element, color: string, width: number, pattern: 'solid' | 'dashed' | 'dotted'): void {
+function lineAttrs(e: Element, color: string, width: number, pattern: LinePattern): void {
   paint(e, 'stroke', color);
   e.setAttribute('stroke-width', String(width));
   const d = dashFor(pattern, width);
@@ -129,10 +131,7 @@ function lineAttrs(e: Element, color: string, width: number, pattern: 'solid' | 
   if (d.linecap) e.setAttribute('stroke-linecap', d.linecap);
 }
 
-function patternOf(v: string | undefined): 'solid' | 'dashed' | 'dotted' {
-  const p = (v ?? 'solid').toLowerCase();
-  return p.includes('dot') && !p.includes('dash') ? 'dotted' : p.includes('dash') ? 'dashed' : 'solid';
-}
+const patternOf = parseLinePattern;
 
 /** Task status box: empty when todo, filled with a check mark when done. */
 function drawCheckbox(doc: Document, m: { x: number; y: number; size: number }, box: { shape: 'circle' | 'square'; done: boolean }, color: string, bg: string): SVGGElement {
@@ -576,28 +575,117 @@ function drawBoundary(ctx: DrawCtx, pb: LayoutResult['boundaries'][number]): SVG
   const fill = isSet(props['svg:fill']) ? normColor(props['svg:fill']) : color;
   const g = el(doc, 'g', { class: 'mw-boundary', 'data-boundary-id': pb.id, 'data-owner-id': pb.ownerId });
   const r = pb.rect;
-  const kind = (props['shape-class'] ?? '').toLowerCase();
+  const kind = (props['shape-class'] ?? '').split('.').pop()?.toLowerCase() ?? '';
   const rect = el(doc, 'path', {
     class: 'mw-boundary-shape',
-    d: roundedRectPath(r.width, r.height, kind.endsWith('rect') && !kind.endsWith('roundedrect') ? 0 : 12),
+    d: boundaryPath(kind, r.width, r.height),
     transform: `translate(${r.x} ${r.y})`,
     'fill-opacity': isSet(props['svg:opacity']) ? Number(props['svg:opacity']) : 0.2,
   });
   paint(rect, 'fill', fill);
   lineAttrs(rect, color, toWidth(props['line-width'], 2), patternOf(props['line-pattern']));
   g.appendChild(rect);
+  if (kind === 'cross') {
+    // crop marks: the edges run on past the corners (XMind 27 screenshot)
+    const o = 7;
+    const marks = el(doc, 'path', {
+      class: 'mw-boundary-marks',
+      d: `M${r.x - o} ${r.y}H${r.x}M${r.x} ${r.y - o}V${r.y}M${r.x + r.width} ${r.y - o}V${r.y}M${r.x + r.width} ${r.y}H${r.x + r.width + o}M${r.x - o} ${r.y + r.height}H${r.x}M${r.x} ${r.y + r.height}V${r.y + r.height + o}M${r.x + r.width} ${r.y + r.height}H${r.x + r.width + o}M${r.x + r.width} ${r.y + r.height}V${r.y + r.height + o}`,
+      fill: 'none',
+    });
+    lineAttrs(marks, color, toWidth(props['line-width'], 2), 'solid');
+    g.appendChild(marks);
+  }
   if (b?.title) {
-    const size = toPx(props['fo:font-size'], 14);
+    const size = toPx(props['fo:font-size'], 12);
     const title = applyTextTransform(b.title, props['fo:text-transform'] ?? 'manual');
-    const tw = ctx.width(title, `normal 400 ${size}px ${env.baseFont}`) + 16;
-    const th = size + 10;
-    const tab = el(doc, 'rect', { class: 'mw-boundary-tab', x: r.x + 12, y: r.y - th, width: tw, height: th, rx: 6 });
+    const font = `normal 400 ${size}px ${env.baseFont}`;
+    // the tab is never wider than the boundary less 12px on each side: its text wraps, by word and then by letter (XMind 27)
+    const lines = wrapTitle(title, Math.max(size, r.width - 24 - 12), (t) => ctx.width(t, font));
+    const lineH = size * 1.25;
+    const tw = Math.max(...lines.map((l) => ctx.width(l, font))) + 12;
+    const th = lines.length * lineH + 6;
+    const tab = el(doc, 'rect', { class: 'mw-boundary-tab', x: r.x + 12, y: r.y - th, width: tw, height: th, rx: 3 });
     paint(tab, 'fill', color);
-    const t = textEl(ctx, { ...props, 'fo:color': '#ffffff' }, r.x + 12 + tw / 2, r.y - th / 2 + size * 0.35, title, 'mw-boundary-title');
-    t.setAttribute('font-size', String(+size.toFixed(2)));
-    g.append(tab, t);
+    g.appendChild(tab);
+    lines.forEach((line, i) => {
+      const t = textEl(ctx, { ...props, 'fo:color': '#ffffff' }, r.x + 12 + tw / 2, r.y - th + 3 + lineH * i + lineH / 2 + size * 0.35, line, 'mw-boundary-title');
+      t.setAttribute('font-size', String(+size.toFixed(2)));
+      g.appendChild(t);
+    });
   }
   return g;
+}
+
+/** Lines of a title no wider than `max`: words first, a word wider than `max` letter by letter. */
+function wrapTitle(text: string, max: number, width: (t: string) => number): string[] {
+  const lines: string[] = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const next = line ? `${line} ${word}` : word;
+      if (width(next) <= max) {
+        line = next;
+        continue;
+      }
+      if (line) lines.push(line);
+      line = '';
+      for (const ch of word) {
+        if (line && width(line + ch) > max) {
+          lines.push(line);
+          line = '';
+        }
+        line += ch;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+/** Outline of a boundary by its XMind shape, in a box of `w` x `h` at the origin. */
+function boundaryPath(kind: string, w: number, h: number): string {
+  switch (kind) {
+    case 'rect':
+    case 'cross':
+    case 'polygon':
+    case 'focus':
+    case 'newboundary':
+      return roundedRectPath(w, h, 0);
+    case 'roundedpolygon':
+      return roundedRectPath(w, h, 14);
+    case 'scallops':
+    case 'waves':
+    case 'tension':
+      return wavyRectPath(kind, w, h);
+    default:
+      return roundedRectPath(w, h, 6);
+  }
+}
+
+/** A rectangle whose edges wave (sine), bulge in arcs (scallops) or zigzag (tension), about 16px per wave. */
+function wavyRectPath(kind: string, w: number, h: number): string {
+  const amp = 2.5;
+  const corners = [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
+  let d = '';
+  corners.forEach((a, i) => {
+    const b = corners[(i + 1) % 4] as { x: number; y: number };
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const n = Math.max(1, Math.round(len / 16));
+    // outward normal of this edge (the box is drawn clockwise)
+    const nx = (b.y - a.y) / len;
+    const ny = -(b.x - a.x) / len;
+    const steps = n * 8;
+    for (let k = i === 0 ? 0 : 1; k <= steps; k++) {
+      const t = k / steps;
+      const phase = (t * n) % 1;
+      const off = kind === 'waves' ? Math.sin(phase * 2 * Math.PI) * amp : kind === 'scallops' ? Math.sin(phase * Math.PI) * amp * 1.4 : (phase < 0.5 ? phase * 2 : 2 - phase * 2) * amp * 1.4;
+      const x = a.x + (b.x - a.x) * t + nx * off;
+      const y = a.y + (b.y - a.y) * t + ny * off;
+      d += `${d ? 'L' : 'M'}${f2(x)} ${f2(y)}`;
+    }
+  });
+  return `${d}Z`;
 }
 
 function drawSummary(ctx: DrawCtx, ps: LayoutResult['summaries'][number]): SVGElement | undefined {
@@ -606,10 +694,39 @@ function drawSummary(ctx: DrawCtx, ps: LayoutResult['summaries'][number]): SVGEl
   const s = owner?.summaries.find((x) => x.id === ps.id);
   const props = resolveLineStyle(ctx.env, 'summary', s?.style?.properties);
   const color = isSet(props['line-color']) ? normColor(props['line-color']) : ctx.env.palette.accent;
-  const round = !(props['shape-class'] ?? '').toLowerCase().includes('square');
-  const p = el(ctx.doc, 'path', { class: 'mw-summary', 'data-summary-id': ps.id, 'data-topic-id-ref': ps.topicId, d: polylinePath(ps.bracket, round ? 10 : 0), fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  const p = el(ctx.doc, 'path', { class: 'mw-summary', 'data-summary-id': ps.id, 'data-topic-id-ref': ps.topicId, d: summaryPath(ps.bracket, props['shape-class']), fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
   lineAttrs(p, color, toWidth(props['line-width'], 2), patternOf(props['line-pattern']));
   return p;
+}
+
+/**
+ * The bracket of a summary by its shape (XMind 27 screenshots of Beziehungen-Test.xmind). `b` is [open start, spine
+ * start, spine end, open end]: the spine runs beside the topics, the open ends point back at them.
+ * XMind 27 draws `bracket`, `fold` and `sharp` broken (the summary topic covers the topics); they are drawn as `round`.
+ */
+export function summaryPath(b: readonly Point[], shapeClass: string | undefined): string {
+  const kind = (shapeClass ?? '').split('.').pop()?.toLowerCase() ?? '';
+  const [p0, p1, p2, p3] = b as [Point, Point, Point, Point];
+  if (b.length !== 4) return polylinePath(b, 10);
+  const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+  const depth = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1;
+  const out = { x: (p1.x - p0.x) / depth, y: (p1.y - p0.y) / depth };
+  switch (kind) {
+    case 'square':
+      return `${polylinePath(b, 0)}M${f2(mid.x)} ${f2(mid.y)}L${f2(mid.x + out.x * depth)} ${f2(mid.y + out.y * depth)}`;
+    case 'angle':
+      // a chevron: from both open ends to a point beyond the middle of the spine
+      return polylinePath([p0, { x: mid.x + out.x * depth, y: mid.y + out.y * depth }, p3], 0);
+    case 'straight':
+      return `M${f2(p1.x)} ${f2(p1.y)}L${f2(p2.x)} ${f2(p2.y)}M${f2(mid.x)} ${f2(mid.y)}L${f2(mid.x + out.x * depth)} ${f2(mid.y + out.y * depth)}`;
+    case 'curly': {
+      // a curly brace "}" whose point faces the summary topic (horizontal ranges only; vertical ones keep the round bracket)
+      if (Math.abs(out.y) > 0.5) break;
+      const sx = (p0.x + p1.x) / 2;
+      return bracePath({ x: sx + out.x * depth, y: mid.y }, { x: sx, y: p1.y }, { x: sx, y: p2.y });
+    }
+  }
+  return polylinePath(b, 10);
 }
 
 interface RawPoint {
@@ -653,6 +770,18 @@ function squareRoute(rel: Sheet['relationships'][number], c1: Point, c2: Point):
   return clean.length >= 2 ? clean : undefined;
 }
 
+/**
+ * Angled or zigzag relationship without stored end points (XMind 27, Beziehungen-Test.xmind): up from the middle of
+ * the first topic's top edge to well above the higher topic, across, and down onto the middle of the second one's top.
+ */
+function defaultSquareRoute(a: Rect, b: Rect): Point[] {
+  const ax = a.x + a.width / 2;
+  const bx = b.x + b.width / 2;
+  // measured: the top runs about 0.65 of the horizontal distance above the higher topic
+  const top = Math.min(a.y, b.y) - Math.max(30, Math.abs(bx - ax) * 0.65);
+  return [{ x: ax, y: a.y }, { x: ax, y: top }, { x: bx, y: top }, { x: bx, y: b.y }];
+}
+
 /** The point at fraction `t` of a polyline's length. */
 function alongPolyline(pts: Point[], t: number): Point {
   const lens = pts.slice(1).map((p, i) => Math.hypot(p.x - (pts[i] as Point).x, p.y - (pts[i] as Point).y));
@@ -678,26 +807,30 @@ function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SV
   const c2 = { x: b.rect.x + b.rect.width / 2, y: b.rect.y + b.rect.height / 2 };
   const d = { x: c2.x - c1.x, y: c2.y - c1.y };
   const len = Math.hypot(d.x, d.y) || 1;
-  const n = { x: -d.y / len, y: d.x / len };
+  // XMind 27 bows a relationship without control points to the left of its direction (upwards for a line to the
+  // right), its control points straight off each end by 0.75 of the distance (Beziehungen-Test.xmind)
+  const n = { x: d.y / len, y: -d.x / len };
   const off0 = controlOffset(rel.controlPoints?.['0']);
   const off1 = controlOffset(rel.controlPoints?.['1']);
   const shapeClass = (props['shape-class'] ?? '').toLowerCase();
   const straight = shapeClass.includes('straight');
   const square = /angled|zigzag/.test(shapeClass);
-  const cp0 = off0 ? { x: c1.x + off0.x, y: c1.y + off0.y } : straight ? c1 : { x: c1.x + d.x * 0.25 + n.x * len * 0.2, y: c1.y + d.y * 0.25 + n.y * len * 0.2 };
-  const cp1 = off1 ? { x: c2.x + off1.x, y: c2.y + off1.y } : straight ? c2 : { x: c2.x - d.x * 0.25 + n.x * len * 0.2, y: c2.y - d.y * 0.25 + n.y * len * 0.2 };
-  const ends = square ? squareRoute(rel, c1, c2) : undefined;
-  // a route may run beyond the topics: the picture grows to hold it
-  if (ends) {
-    const bb = ctx.layout.bounds;
-    const x0 = Math.min(bb.x, ...ends.map((p) => p.x));
-    const y0 = Math.min(bb.y, ...ends.map((p) => p.y));
-    const x1 = Math.max(bb.x + bb.width, ...ends.map((p) => p.x));
-    const y1 = Math.max(bb.y + bb.height, ...ends.map((p) => p.y));
-    ctx.layout.bounds = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
-  }
+  const cp0 = off0 ? { x: c1.x + off0.x, y: c1.y + off0.y } : straight ? c1 : { x: c1.x + n.x * len * 0.75, y: c1.y + n.y * len * 0.75 };
+  const cp1 = off1 ? { x: c2.x + off1.x, y: c2.y + off1.y } : straight ? c2 : { x: c2.x + n.x * len * 0.75, y: c2.y + n.y * len * 0.75 };
+  const ends = square ? squareRoute(rel, c1, c2) ?? defaultSquareRoute(a.rect, b.rect) : undefined;
   const start = ends?.[0] ?? rectEdgePoint(a.rect, straight ? c2 : cp0, 2);
   const end = ends?.[ends.length - 1] ?? rectEdgePoint(b.rect, straight ? c1 : cp1, 2);
+  // a line may run beyond the topics: the picture grows to hold it (and its title)
+  {
+    const pts = ends ?? (straight ? [start, end] : Array.from({ length: 17 }, (_, i) => cubicAt(start, cp0, cp1, end, i / 16)));
+    const pad = 20;
+    const bb = ctx.layout.bounds;
+    const x0 = Math.min(bb.x, ...pts.map((p) => p.x - pad));
+    const y0 = Math.min(bb.y, ...pts.map((p) => p.y - pad));
+    const x1 = Math.max(bb.x + bb.width, ...pts.map((p) => p.x + pad));
+    const y1 = Math.max(bb.y + bb.height, ...pts.map((p) => p.y + pad));
+    ctx.layout.bounds = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+  }
   const g = el(ctx.doc, 'g', { class: 'mw-relationship', 'data-rel-id': rel.id });
   const path = el(ctx.doc, 'path', {
     class: 'mw-rel-line',
@@ -716,7 +849,7 @@ function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SV
     [props['arrow-begin-class'], start, ends ? (ends[1] as Point) : straight ? end : cp0],
   ];
   for (const [kind, tip, from] of heads) {
-    const ah = arrowHead(kind ?? '', tip, Math.atan2(tip.y - from.y, tip.x - from.x), 9 + width * 2);
+    const ah = arrowHead(kind ?? '', tip, Math.atan2(tip.y - from.y, tip.x - from.x), 7 + width * 1.5);
     if (!ah) continue;
     const e = el(ctx.doc, 'path', { class: 'mw-arrow', d: ah.d, 'stroke-width': width, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
     paint(e, 'stroke', color);
@@ -724,7 +857,9 @@ function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SV
     g.appendChild(e);
   }
   if (rel.title) {
-    const at = (t: number): Point => (ends ? alongPolyline(ends, t) : straight ? { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t } : cubicAt(start, cp0, cp1, end, t));
+    // an angled route carries its title in the middle of its longest (cross) segment, as XMind does
+    const longest = ends ? ends.slice(1).reduce((best, p, i) => { const q = ends[i] as Point; const l = Math.hypot(p.x - q.x, p.y - q.y); return l > best.l ? { l, a: q, b: p } : best; }, { l: -1, a: start, b: end }) : undefined;
+    const at = (t: number): Point => (longest ? { x: longest.a.x + (longest.b.x - longest.a.x) * t, y: longest.a.y + (longest.b.y - longest.a.y) * t } : ends ? alongPolyline(ends, t) : straight ? { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t } : cubicAt(start, cp0, cp1, end, t));
     // The title sits at the middle of the line. When that spot is covered by a topic (our topic sizes differ a
     // little from XMind's), slide it along the line to the nearest free spot instead of drawing over the topic.
     const size = toPx(pick([props], 'fo:font-size'), 13);
