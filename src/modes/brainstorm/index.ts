@@ -27,8 +27,8 @@ export interface BrainstormClock {
 
 const realClock: BrainstormClock = {
   now: () => Date.now(),
-  setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
-  clearInterval: (h) => globalThis.clearInterval(h as ReturnType<typeof setInterval>),
+  setInterval: (fn, ms) => window.setInterval(fn, ms),
+  clearInterval: (h) => window.clearInterval(h as number),
 };
 
 export interface BrainstormOptions {

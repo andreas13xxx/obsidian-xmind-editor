@@ -9,7 +9,7 @@ export function el<K extends keyof SVGElementTagNameMap>(
   attrs: Attrs = {},
   children: Array<Node | undefined> = [],
 ): SVGElementTagNameMap[K] {
-  const e = doc.createElementNS(SVG_NS, tag) as SVGElementTagNameMap[K];
+  const e = doc.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) if (v !== undefined) e.setAttribute(k, String(v));
   for (const c of children) if (c) e.appendChild(c);
   return e;

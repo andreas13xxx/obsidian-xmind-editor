@@ -58,7 +58,7 @@ interface Plan {
 /** The cells right under a title that is the central topic are main topics; under a main topic they are subtopics. */
 function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = false): Plan {
     const cells: Cell[] = [];
-    let rowCount = 0;
+    let rowCount: number;
     let colCount = 0;
     const lay = (t: Topic, col: number, row: number): number => {
       const kids = t.folded ? [] : t.children.attached;
@@ -186,7 +186,7 @@ function makeEngine(ids: string[], left: boolean): LayoutEngine {
         role: c.col === 0 && titleRole === 'central' ? 'main' : 'sub',
         depth: c.col + 1,
         rect,
-        parentId: parents.get(c.topic.id) as string,
+        parentId: parents.get(c.topic.id),
         side: 'right',
         textWidth: Math.max(20, rect.width - CELL_INSET * 2),
         alignStart: true,

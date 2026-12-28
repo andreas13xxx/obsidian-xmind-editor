@@ -12,7 +12,7 @@ const sub = (title: string, extra = {}) => createTopic(title, extra);
 
 function content(title: string, role: 'central' | 'main' | 'sub', width = fakeWidth, partial = {}, props: Record<string, string> = {}) {
   const topic = createTopic(title, partial);
-  const sheet = makeSheet(topic, { theme: { roles: { [`${role === 'sub' ? 'sub' : role === 'main' ? 'main' : 'central'}Topic`]: { properties: props, extra: {} } }, extra: {} } as Theme });
+  const sheet = makeSheet(topic, { theme: { roles: { [`${role === 'sub' ? 'sub' : role === 'main' ? 'main' : 'central'}Topic`]: { properties: props, extra: {} } }, extra: {} } });
   const style = resolveTopicStyle(emptyWorkbook(sheet), sheet, topic, role, false);
   return layoutContent({ topic, role, style }, width);
 }
@@ -67,7 +67,7 @@ describe('numbering', () => {
 function renderOne(topic: ReturnType<typeof createTopic>, role: 'central' | 'main' | 'sub', props: Record<string, string> = {}, sheetProps: Partial<Parameters<typeof makeSheet>[1]> = {}) {
   const root = createTopic('Root');
   root.children.attached.push(topic);
-  const sheet = makeSheet(root, { theme: { roles: { [`${role}Topic`]: { properties: props, extra: {} } }, extra: {} } as Theme, ...sheetProps });
+  const sheet = makeSheet(root, { theme: { roles: { [`${role}Topic`]: { properties: props, extra: {} } }, extra: {} }, ...sheetProps });
   const layout = emptyLayout();
   place(layout.topics, root, 'central', 0, 0, 0, 100, 40);
   place(layout.topics, topic, role, 1, 200, 0, 200, 40, root.id);
@@ -138,9 +138,9 @@ describe('line colour and background', () => {
     expect(resolveTopicStyle(emptyWorkbook(none), none, t1, 'main', true).lineColor).toBe('#191959');
   });
   it('paints the sheet background so theme line colours stay readable on a dark host', () => {
-    const { svg } = renderOne(createTopic('m'), 'main', {}, { theme: { roles: { map: { properties: { 'svg:fill': '#FFFFFF' }, extra: {} } }, extra: {} } as Theme });
+    const { svg } = renderOne(createTopic('m'), 'main', {}, { theme: { roles: { map: { properties: { 'svg:fill': '#FFFFFF' }, extra: {} } }, extra: {} } });
     expect(svg.style.backgroundColor).not.toBe('');
-    const sheet = makeSheet(createTopic('r'), { theme: { roles: { map: { properties: { 'svg:fill': '#8CB5FF' }, extra: {} } }, extra: {} } as Theme });
+    const sheet = makeSheet(createTopic('r'), { theme: { roles: { map: { properties: { 'svg:fill': '#8CB5FF' }, extra: {} } }, extra: {} } });
     const layout = emptyLayout();
     place(layout.topics, sheet.rootTopic, 'central', 0, 0, 0, 100, 40);
     expect(exportSvg(emptyWorkbook(sheet), sheet, layout, { doc: document, measureText: fakeWidth })).toContain('fill="#8CB5FF"');

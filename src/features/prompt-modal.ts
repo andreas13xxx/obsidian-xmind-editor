@@ -19,7 +19,6 @@ export class PromptModal extends Modal {
     this.titleEl.setText(this.heading);
     const input = this.contentEl.createEl('input', { type: 'text', cls: 'mw-prompt-input' });
     input.value = this.initial;
-    input.style.width = '100%';
     const submit = (): void => {
       this.done = true;
       this.onSubmit(input.value);

@@ -22,8 +22,8 @@ function setup(wb: Workbook = makeWorkbook(), extra: Partial<ControllerCallbacks
   const ctl = new EditorController({
     stack,
     getSheetId: () => 's1',
-    callbacks: cb as unknown as ControllerCallbacks,
-    neighbor: neighbor as never,
+    callbacks: cb,
+    neighbor: neighbor,
     keymap: new Keymap({ isMac: false }),
     selection: new Selection(),
   });
@@ -167,7 +167,7 @@ describe('EditorController keyboard', () => {
     ctl.selection.select('r');
     ctl.handleKeyDown(key('Enter', { ctrlKey: true, shiftKey: true }));
     expect(cb.notify).toHaveBeenCalled();
-    (cb.getLayout as ReturnType<typeof vi.fn>).mockReturnValue({ topics: new Map([['a', {}], ['c', {}]]), connectors: [], boundaries: [], summaries: [], bounds: { x: 0, y: 0, width: 0, height: 0 } } as never);
+    (cb.getLayout as ReturnType<typeof vi.fn>).mockReturnValue({ topics: new Map([['a', {}], ['c', {}]]), connectors: [], boundaries: [], summaries: [], bounds: { x: 0, y: 0, width: 0, height: 0 } });
     ctl.handleKeyDown(key('a', { ctrlKey: true }));
     expect(ctl.selection.ids).toEqual(['a', 'c']);
   });

@@ -27,10 +27,10 @@ export async function exportSheet(app: App, file: TFile, wb: Workbook, sheet: Sh
     const ext = kind === 'markdown' ? 'md' : kind;
     const path = normalizePath(uniquePath((p) => app.vault.getAbstractFileByPath(p) !== null, file.parent?.path ?? '', base, ext));
     if (kind === 'png') {
-      const blob = await exportPng(wb, sheet, layout, { dark: isDarkTheme(), doc: document });
+      const blob = await exportPng(wb, sheet, layout, { dark: isDarkTheme(), doc: activeDocument });
       await app.vault.createBinary(path, await blob.arrayBuffer());
     } else if (kind === 'svg') {
-      const svg = exportSvg(wb, sheet, layout, { dark: isDarkTheme(), doc: document });
+      const svg = exportSvg(wb, sheet, layout, { dark: isDarkTheme(), doc: activeDocument });
       await app.vault.createBinary(path, toArrayBuffer(new TextEncoder().encode(svg)));
     } else {
       await app.vault.create(path, toMarkdown(sheet));

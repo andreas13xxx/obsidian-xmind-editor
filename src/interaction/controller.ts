@@ -103,7 +103,7 @@ export class EditorController {
     this.stack = opts.stack;
     this.cb = opts.callbacks;
     this.neighborFn = opts.neighbor;
-    this.getSheetId = opts.getSheetId;
+    this.getSheetId = () => opts.getSheetId();
     this.selection = opts.selection ?? new Selection();
     this.keymap = opts.keymap ?? new Keymap();
     this.lang = opts.lang ?? 'en';
@@ -243,9 +243,9 @@ export class EditorController {
         this.handleCut();
         return true;
       case CMD.paste: {
-        const read = this.cb.readClipboard;
-        if (!read) return false;
-        void Promise.resolve(read.call(this.cb)).then(
+        const cb = this.cb;
+        if (!cb.readClipboard) return false;
+        void Promise.resolve(cb.readClipboard()).then(
           (input) => {
             if (input) this.handlePaste(input);
           },

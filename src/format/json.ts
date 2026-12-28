@@ -439,7 +439,7 @@ function readRelationship(v: unknown): Relationship {
     end1Id,
     end2Id,
     ...(title !== undefined && { title }),
-    ...(cp && { controlPoints: cp as Relationship['controlPoints'] }),
+    ...(cp && { controlPoints: cp }),
     ...(style && { style: readStyle(style) }),
     extra: rem,
   };

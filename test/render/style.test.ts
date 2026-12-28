@@ -18,7 +18,7 @@ function loadMediation(sheetIndex = 0): Sheet {
   const s = raw[sheetIndex] as (typeof raw)[number];
   const roles: Theme['roles'] = {};
   for (const [k, v] of Object.entries(s.theme)) {
-    if (v && typeof v === 'object' && 'properties' in (v as object)) roles[k] = { properties: (v as RawStyle).properties ?? {}, extra: {} };
+    if (v && typeof v === 'object' && 'properties' in (v)) roles[k] = { properties: (v as RawStyle).properties ?? {}, extra: {} };
   }
   const conv = (t: RawTopic): Topic => {
     const topic = createTopic(t.title, { id: t.id, style: t.style?.properties ? { properties: t.style.properties, extra: {} } : undefined });

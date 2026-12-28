@@ -60,8 +60,8 @@ export function createTextWidth(doc: Document): TextWidthFn {
     try {
       ctx =
         typeof OffscreenCanvas !== 'undefined'
-          ? (new OffscreenCanvas(1, 1).getContext('2d') as Ctx | null)
-          : (doc.createElement('canvas').getContext('2d') as Ctx | null);
+          ? (new OffscreenCanvas(1, 1).getContext('2d'))
+          : (doc.createElement('canvas').getContext('2d'));
     } catch (e) {
       console.error('[map-weaver] canvas text measurement unavailable', e);
       ctx = null;
@@ -518,8 +518,8 @@ function drawBoundary(ctx: DrawCtx, pb: LayoutResult['boundaries'][number]): SVG
   const owner = env.index.topics.get(pb.ownerId);
   const b = owner?.boundaries.find((x) => x.id === pb.id);
   const props = resolveLineStyle(env, 'boundary', b?.style?.properties);
-  const color = isSet(props['line-color']) ? normColor(props['line-color'] as string) : env.palette.accent;
-  const fill = isSet(props['svg:fill']) ? normColor(props['svg:fill'] as string) : color;
+  const color = isSet(props['line-color']) ? normColor(props['line-color']) : env.palette.accent;
+  const fill = isSet(props['svg:fill']) ? normColor(props['svg:fill']) : color;
   const g = el(doc, 'g', { class: 'mw-boundary', 'data-boundary-id': pb.id, 'data-owner-id': pb.ownerId });
   const r = pb.rect;
   const kind = (props['shape-class'] ?? '').toLowerCase();
@@ -551,7 +551,7 @@ function drawSummary(ctx: DrawCtx, ps: LayoutResult['summaries'][number]): SVGEl
   const owner = ctx.env.index.topics.get(ps.ownerId);
   const s = owner?.summaries.find((x) => x.id === ps.id);
   const props = resolveLineStyle(ctx.env, 'summary', s?.style?.properties);
-  const color = isSet(props['line-color']) ? normColor(props['line-color'] as string) : ctx.env.palette.accent;
+  const color = isSet(props['line-color']) ? normColor(props['line-color']) : ctx.env.palette.accent;
   const round = !(props['shape-class'] ?? '').toLowerCase().includes('square');
   const p = el(ctx.doc, 'path', { class: 'mw-summary', 'data-summary-id': ps.id, 'data-topic-id-ref': ps.topicId, d: polylinePath(ps.bracket, round ? 10 : 0), fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
   lineAttrs(p, color, toWidth(props['line-width'], 2), patternOf(props['line-pattern']));
@@ -577,15 +577,15 @@ function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SV
   const b = ctx.layout.topics.get(rel.end2Id);
   if (!a || !b) return undefined; // an end is hidden by a fold
   const props = resolveLineStyle(ctx.env, 'relationship', rel.style?.properties);
-  const color = isSet(props['line-color']) ? normColor(props['line-color'] as string) : ctx.env.palette.accent;
+  const color = isSet(props['line-color']) ? normColor(props['line-color']) : ctx.env.palette.accent;
   const width = toWidth(props['line-width'], 2);
   const c1 = { x: a.rect.x + a.rect.width / 2, y: a.rect.y + a.rect.height / 2 };
   const c2 = { x: b.rect.x + b.rect.width / 2, y: b.rect.y + b.rect.height / 2 };
   const d = { x: c2.x - c1.x, y: c2.y - c1.y };
   const len = Math.hypot(d.x, d.y) || 1;
   const n = { x: -d.y / len, y: d.x / len };
-  const off0 = controlOffset(rel.controlPoints?.['0'] as RawPoint | undefined);
-  const off1 = controlOffset(rel.controlPoints?.['1'] as RawPoint | undefined);
+  const off0 = controlOffset(rel.controlPoints?.['0']);
+  const off1 = controlOffset(rel.controlPoints?.['1']);
   const straight = (props['shape-class'] ?? '').toLowerCase().includes('straight');
   const cp0 = off0 ? { x: c1.x + off0.x, y: c1.y + off0.y } : straight ? c1 : { x: c1.x + d.x * 0.25 + n.x * len * 0.2, y: c1.y + d.y * 0.25 + n.y * len * 0.2 };
   const cp1 = off1 ? { x: c2.x + off1.x, y: c2.y + off1.y } : straight ? c2 : { x: c2.x - d.x * 0.25 + n.x * len * 0.2, y: c2.y - d.y * 0.25 + n.y * len * 0.2 };
@@ -821,7 +821,7 @@ export function createSheetRenderer(doc: Document, rendererOptions: RendererOpti
     const index = buildSheetIndex(sheet);
     // The map is a sheet of paper: its colours follow the map background (white when the file has none, like XMind),
     // not the dark or light mode of the host. Only the selection colour comes from the host.
-    const bg = isSet(index.map['svg:fill']) ? normColor(index.map['svg:fill'] as string) : '#ffffff';
+    const bg = isSet(index.map['svg:fill']) ? normColor(index.map['svg:fill']) : '#ffffff';
     const paper = staticPalette(isDarkColor(bg));
     env = { palette: { ...paper, accent: livePalette(false).accent, onAccent: livePalette(false).onAccent }, baseFont: liveFont(), theme: sheet.theme, index };
   };
@@ -899,7 +899,7 @@ export interface ExportOptions extends Partial<RenderOptions> {
 }
 
 function exportDoc(opts: ExportOptions): Document {
-  const doc = opts.doc ?? (typeof document !== 'undefined' ? document : undefined);
+  const doc = opts.doc ?? (typeof activeDocument !== 'undefined' ? activeDocument : undefined);
   if (!doc) throw new Error('Map Weaver export needs a DOM Document (pass options.doc).');
   return doc;
 }
@@ -959,7 +959,7 @@ export function exportSvg(wb: Workbook, sheet: Sheet, layout: LayoutResult, opts
 }
 
 function serialize(doc: Document, svg: SVGSVGElement): string {
-  const Ser = (doc.defaultView as (Window & typeof globalThis) | null)?.XMLSerializer ?? XMLSerializer;
+  const Ser = (doc.defaultView)?.XMLSerializer ?? XMLSerializer;
   return new Ser().serializeToString(svg);
 }
 

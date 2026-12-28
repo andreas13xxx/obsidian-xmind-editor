@@ -189,7 +189,7 @@ export const ROOT_STRUCTURE_DEFAULT = 'org.xmind.ui.map.unbalanced';
 
 let counter = 0;
 export function newId(): string {
-  const c = globalThis.crypto as Crypto | undefined;
+  const c = typeof window === 'undefined' ? undefined : (window.crypto as Crypto | undefined);
   if (c?.randomUUID) return c.randomUUID();
   counter += 1;
   return `mw-${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;

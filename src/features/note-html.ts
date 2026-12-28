@@ -5,7 +5,8 @@
  */
 const ALLOWED = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'UL', 'OL', 'LI', 'BR', 'P', 'DIV', 'SPAN']);
 
-export function sanitizeNoteHtml(html: string, doc: Document): string {
+/** The cleaned note as DOM nodes (a detached <div>). */
+export function sanitizeNoteNodes(html: string, doc: Document): HTMLElement {
   const src = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
   const out = doc.createElement('div');
   const copy = (from: Node, to: Node): void => {
@@ -23,13 +24,26 @@ export function sanitizeNoteHtml(html: string, doc: Document): string {
     }
   };
   copy(src, out);
-  return out.innerHTML;
+  return out;
+}
+
+export function sanitizeNoteHtml(html: string, doc: Document): string {
+  return sanitizeNoteNodes(html, doc).innerHTML;
+}
+
+/** Puts the cleaned note into `el` as DOM nodes, never as markup. */
+export function fillNoteHtml(el: HTMLElement, html: string, doc: Document): void {
+  el.replaceChildren(...Array.from(sanitizeNoteNodes(html, doc).childNodes));
+}
+
+/** Puts plain text into `el`, one <div> per line. */
+export function fillNotePlain(el: HTMLElement, text: string, doc: Document): void {
+  el.replaceChildren(...Array.from(plainToNoteNodes(text, doc).childNodes));
 }
 
 /** Plain text of simple note HTML: block ends and <br> become line breaks, list items get "- ". */
 export function noteHtmlToPlain(html: string, doc: Document): string {
-  const root = doc.createElement('div');
-  root.innerHTML = sanitizeNoteHtml(html, doc);
+  const root = sanitizeNoteNodes(html, doc);
   const lines: string[] = [];
   let cur = '';
   const flush = (): void => {
@@ -61,7 +75,7 @@ export function noteHtmlToPlain(html: string, doc: Document): string {
 }
 
 /** Plain text -> simple HTML (escaped, one <div> per line). */
-export function plainToNoteHtml(text: string, doc: Document): string {
+function plainToNoteNodes(text: string, doc: Document): HTMLElement {
   const root = doc.createElement('div');
   for (const line of text.split('\n')) {
     const d = doc.createElement('div');
@@ -69,5 +83,9 @@ export function plainToNoteHtml(text: string, doc: Document): string {
     else d.appendChild(doc.createElement('br'));
     root.appendChild(d);
   }
-  return root.innerHTML;
+  return root;
+}
+
+export function plainToNoteHtml(text: string, doc: Document): string {
+  return plainToNoteNodes(text, doc).innerHTML;
 }
