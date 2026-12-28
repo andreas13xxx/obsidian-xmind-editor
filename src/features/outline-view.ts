@@ -1,6 +1,6 @@
 import { setIcon } from 'obsidian';
 import { getLang, t } from '../i18n';
-import { plannedTaskOf } from '../model/task';
+import { localDay, plannedTaskOf } from '../model/task';
 import type { Sheet, Topic } from '../model/types';
 
 export interface OutlineHandlers {
@@ -81,10 +81,10 @@ export function renderOutline(host: HTMLElement, sheet: Sheet, h: OutlineHandler
     if (task?.start !== undefined) {
       const meta = row.createDiv({ cls: 'mw-outline-meta' });
       // whole days, first and last day both counted (XMind 27 outliner: 01.02.2027 - 18.02.2027, 18 days)
-      const first = Math.floor(task.start / DAY) * DAY;
-      const last = Math.max(first, Math.floor((task.due ?? task.start) / DAY) * DAY);
+      const first = localDay(task.start);
+      const last = Math.max(first, localDay(task.due ?? task.start));
       meta.createSpan({ cls: 'mw-outline-pill', text: `${fmt.format(first)} - ${fmt.format(last)}` });
-      meta.createSpan({ cls: 'mw-outline-pill', text: days(Math.round((last - first) / DAY) + 1) });
+      meta.createSpan({ cls: 'mw-outline-pill', text: days(task.days ?? Math.round((last - first) / DAY) + 1) });
       for (const a of task.assignees) meta.createSpan({ cls: 'mw-outline-pill', text: a });
     }
     if (topic.folded || !kids.length) return;

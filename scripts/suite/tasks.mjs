@@ -1,6 +1,6 @@
 // Writes test/suite/tasks.xmind: planned tasks for XMind 27's Gantt chart (menu "Gantt chart", opens in its own window).
 // The field names come from XMind 27 itself (a project template in its app, extension `org.xmind.ui.task`): `start` and
-// `due` in ms since 1970 (UTC), `duration` in ms, `progress` 0 to 1, `priority` a number, `creator`, `assignees`
+// `due` in ms since 1970 (local midnight and the last ms of the local day), `duration` in ms, `progress` 0 to 1, `priority` a number, `creator`, `assignees`
 // (member ids), `dependencies` [{ type: FS | SS | FF | SF, id }], `lockDuration`. What XMind does with each value is a
 // guess to check: open the file in XMind 27, then the Gantt chart, and compare it with the sheet titles.
 // Usage: node scripts/suite/tasks.mjs
@@ -9,7 +9,9 @@ import { id, resetIds, writeXmind } from './lib.mjs';
 resetIds('tasks');
 
 const DAY = 86400000;
-const D = (iso) => Date.parse(`${iso}T00:00:00Z`);
+// midnight in Berlin, as XMind writes the dates of an author there (it stores local midnight and the last ms of the
+// local day); a fixed offset keeps the file the same on every machine (April to October is summer time)
+const D = (iso) => Date.parse(`${iso}T00:00:00${Number(iso.slice(5, 7)) >= 4 && Number(iso.slice(5, 7)) <= 10 ? '+02:00' : '+01:00'}`);
 /** A task from `from` for `days` days (due is the last millisecond of the last day, as XMind writes it; a milestone of 0 days ends where it starts). */
 const task = (from, days, more = {}) => ({ provider: 'org.xmind.ui.task', content: { priority: 2, start: D(from), due: days ? D(from) + days * DAY - 1 : D(from), duration: days * DAY, progress: 0, dependencies: [], ...more } });
 const T = (title, extensions, kids = []) => ({ id: id(), title, ...(extensions && { extensions: [extensions] }), ...(kids.length ? { children: { attached: kids } } : {}) });

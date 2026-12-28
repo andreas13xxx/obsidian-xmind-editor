@@ -4,9 +4,10 @@ import { createTopic } from '../../src/model/types';
 import { isPlannedTask, plannedTaskOf } from '../../src/model/task';
 
 const DAY = 86400000;
-const D = (iso: string): number => Date.parse(`${iso}T00:00:00Z`);
+// local midnight: XMind writes task times in the local time of the author
+const D = (iso: string): number => { const [y, m, d] = iso.split("-").map(Number); return new Date(y!, m! - 1, d!).getTime(); };
 const task = (title: string, from: string, days: number, progress = 0, kids: ReturnType<typeof createTopic>[] = []) => {
-  const t = createTopic(title, { id: title, task: { progress, priority: 2, extra: { start: D(from), due: D(from) + days * DAY - 1, duration: days * DAY } } });
+  const t = createTopic(title, { id: title, task: { progress, priority: 2, extra: { start: D(from), due: days ? D(from) + days * DAY - 1 : D(from), duration: days * DAY } } });
   t.children.attached = kids;
   return t;
 };
@@ -26,7 +27,7 @@ describe('planned tasks (XMind 27, tasks.xmind)', () => {
     const s = plannedTaskOf(p)!;
     expect(Math.round(s.progress * 100)).toBe(8);
     expect(s.start).toBe(D('2027-02-01'));
-    expect(s.days).toBe(17);
+    expect(s.days).toBe(18); // 1 to 18 February, both days counted (XMind 27)
     expect(plannedTaskOf(p.children.attached[1]!)!.progress).toBe(0.25);
   });
 

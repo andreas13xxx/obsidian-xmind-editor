@@ -4,7 +4,8 @@ import { renderOutline } from '../../src/features/outline-view';
 import { createTopic } from '../../src/model/types';
 
 const DAY = 86400000;
-const D = (iso: string): number => Date.parse(`${iso}T00:00:00Z`);
+// local midnight: XMind writes task times in the local time of the author
+const D = (iso: string): number => { const [y, m, d] = iso.split("-").map(Number); return new Date(y!, m! - 1, d!).getTime(); };
 
 function sheet() {
   const root = createTopic('Projekt', { id: 'root' });

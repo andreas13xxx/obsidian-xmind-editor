@@ -11,7 +11,7 @@ export interface PlannedTask {
   progress: number;
   start: number | undefined;
   due: number | undefined;
-  /** Whole days, at least 1 (XMind shows a milestone of 0 days as "1 day"). */
+  /** Calendar days from the first to the last day, both counted; at least 1 (a milestone of 0 days is "1 day"). */
   days: number | undefined;
   assignees: string[];
 }
@@ -42,8 +42,10 @@ export function plannedTaskOf(t: Topic): PlannedTask | undefined {
   const start = summary ? Math.min(...kidTasks.map((k) => k.start as number)) : num(f['start']);
   const due = summary ? Math.max(...kidTasks.map((k) => (k.due ?? k.start) as number)) : num(f['due']);
   const duration = summary ? undefined : num(f['duration']);
-  const span = start !== undefined && due !== undefined ? Math.ceil((due - start) / DAY) : undefined;
-  const days = start === undefined ? undefined : Math.max(1, Math.round((duration ?? (span ?? 1) * DAY) / DAY));
+  // XMind 27: a task shows its stored duration in days; a summary task (and a task without a duration) the days from its
+  // first to its last calendar day, both counted (1 to 18 February is 18 days)
+  const span = start !== undefined && due !== undefined && due >= start ? Math.round((localDay(due) - localDay(start)) / DAY) + 1 : undefined;
+  const days = start === undefined ? undefined : Math.max(1, duration !== undefined && duration > 0 ? Math.round(duration / DAY) : span ?? 1);
   const assignees = Array.isArray(f['assignees']) ? (f['assignees'] as unknown[]).filter((a): a is string => typeof a === 'string') : [];
   return { priority: num(f['priority']), progress: Math.max(0, Math.min(1, progress)), start, due: start !== undefined ? due ?? start : undefined, days, assignees };
 }
@@ -58,13 +60,21 @@ export interface GanttRow {
   /** First and last day of the bar, as UTC midnight in ms (both days are covered). */
   first: number;
   last: number;
-  /** Days the bar covers. */
+  /** Days shown in the table (the task's duration; a summary's span). */
   days: number;
   progress: number;
   dependencies: Array<{ type: 'FS' | 'SS' | 'FF' | 'SF'; id: string }>;
 }
 
-const dayOf = (ms: number): number => Math.floor(ms / DAY) * DAY;
+/**
+ * The local calendar day of a moment, as UTC midnight of that date: XMind 27 shows task dates in local time (a due of
+ * 23:59:59 UTC is the next day in Berlin) and counts both the first and the last day.
+ */
+export function localDay(ms: number): number {
+  const d = new Date(ms);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+}
+const dayOf = localDay;
 
 /**
  * The planned tasks of a sheet in outline order, as XMind 27's Gantt chart lists them (screenshot of tasks.xmind): a
@@ -87,7 +97,7 @@ export function ganttRows(root: Topic): GanttRow[] {
         summary: kids.some(isPlannedTask),
         first,
         last,
-        days: Math.round((last - first) / DAY) + 1,
+        days: p.days ?? Math.round((last - first) / DAY) + 1,
         progress: p.progress,
         dependencies: Array.isArray(deps)
           ? (deps as Array<{ type?: unknown; id?: unknown }>).flatMap((d) => (typeof d?.id === 'string' && ['FS', 'SS', 'FF', 'SF'].includes(String(d.type)) ? [{ type: d.type as GanttRow['dependencies'][number]['type'], id: d.id }] : []))

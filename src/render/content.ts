@@ -2,7 +2,7 @@ import type { Size, TopicRole } from '../layout/types';
 import type { StyleProps, Topic } from '../model/types';
 import { type ResolvedStyle, applyTextTransform, isSet, normColor, pick, toPx } from './style';
 import { SHAPE_SIZE } from './shapes';
-import { plannedTaskOf } from '../model/task';
+import { localDay, plannedTaskOf } from '../model/task';
 import { getLang } from '../i18n';
 
 /** Measures text width in px for a CSS font shorthand. Same instance for layout and drawing. */
@@ -79,9 +79,9 @@ export interface TaskCard {
   right: number;
 }
 
-/** "1. Februar 2027" in the interface language, in local time (as XMind shows its dates). */
+/** "1. Februar 2027" in the interface language, of a day from `localDay` (UTC midnight of the local date). */
 function taskDate(ms: number): string {
-  return new Date(ms).toLocaleDateString(getLang() === 'de' ? 'de-DE' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' });
+  return new Date(ms).toLocaleDateString(getLang() === 'de' ? 'de-DE' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
 function taskDays(n: number): string {
@@ -365,7 +365,7 @@ export function layoutContent(input: ContentInput, width: TextWidthFn): ContentL
   const cardFont = `normal 400 ${cardSize}px ${style.fontFamily}`;
   let cardW = 0;
   let cardH = 0;
-  const datesText = planned?.start !== undefined ? `${taskDate(planned.start)} - ${taskDate(planned.due ?? planned.start)}` : undefined;
+  const datesText = planned?.start !== undefined ? `${taskDate(localDay(planned.start))} - ${taskDate(localDay(planned.due ?? planned.start))}` : undefined;
   const daysText = planned?.days !== undefined ? taskDays(planned.days) : undefined;
   if (planned && datesText) {
     const pillW = width(daysText ?? '', cardFont) + cardSize * 1.4;
