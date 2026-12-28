@@ -17,6 +17,8 @@ export {
   parentOf,
   addChild,
   addSibling,
+  rename,
+  setFolded,
   addSheet,
   removeSheet,
   renameSheet,

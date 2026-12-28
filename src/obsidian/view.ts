@@ -11,6 +11,7 @@ import { NoteModal } from '../features/note-modal';
 import { PromptModal } from '../features/prompt-modal';
 import { renderSheetTabs } from '../features/sheet-tabs';
 import { GanttModal } from '../features/gantt';
+import { renderOutline } from '../features/outline-view';
 import { renderSidebar } from '../features/sidebar';
 import type { ObjectModel } from '../features/sidebar';
 import { THEME_PRESETS } from '../features/themes';
@@ -30,6 +31,10 @@ import {
   SUPPORTED_STRUCTURES,
   effectiveStructure,
   isGridStructure,
+  rename,
+  setFolded,
+  addChild,
+  addSibling,
   gridColumns,
   alignByLevelOf,
   setExtendedStyle,
@@ -121,6 +126,10 @@ export class MindMapView extends FileView {
   private svg?: SVGSVGElement;
   private messageEl?: HTMLElement;
   private tabsEl?: HTMLElement;
+  /** Outline view (XMind's "Outliner"): shown instead of the canvas while on. */
+  private outlineEl?: HTMLElement;
+  private outlineOn = false;
+  private outlineFocus?: string;
   private sidebarEl?: HTMLElement;
   private stageEl?: HTMLElement;
   private nodesEl?: HTMLElement;
@@ -225,6 +234,8 @@ export class MindMapView extends FileView {
     canvas.appendChild(svg);
     this.svg = svg;
     this.messageEl = canvas.createDiv({ cls: 'mw-status', text: t('error.loading') });
+    this.outlineEl = stage.createDiv({ cls: 'mw-outline' });
+    this.outlineEl.hide();
     this.tabsEl = stage.createDiv({ cls: 'mw-sheet-tabs' });
     this.sidebarEl = el.createDiv({ cls: 'mw-sidebar', attr: { 'aria-label': t('sidebar.title') } });
     this.setSidebar(sidebarOpen);
@@ -528,6 +539,7 @@ export class MindMapView extends FileView {
 
   private onModelChange(_changed: string[]): void {
     this.modelVersion += 1;
+    if (this.outlineOn) this.renderOutlineNow();
     if (this.save.markDirty()) this.scheduleAutosave();
     this.updateStatus();
     this.updateTools();
@@ -561,6 +573,7 @@ export class MindMapView extends FileView {
       { sep: true },
       { id: 'brainstorm', icon: 'lightbulb', label: t('toolbar.brainstorm'), onClick: () => this.toggleBrainstorm() },
       { id: 'gantt', icon: 'gantt-chart', label: t('toolbar.gantt'), onClick: () => this.openGantt() },
+      { id: 'outline', icon: 'list-tree', label: t('toolbar.outline'), onClick: () => this.toggleOutline() },
       { sep: true },
       { id: 'undo', icon: 'undo-2', label: t('toolbar.undo'), onClick: run(CMD.undo) },
       { id: 'redo', icon: 'redo-2', label: t('toolbar.redo'), onClick: run(CMD.redo) },
@@ -633,6 +646,36 @@ export class MindMapView extends FileView {
     const kids = [...t0.children.attached, ...t0.children.detached, ...t0.children.callout, ...t0.children.summary] as Array<typeof t0>;
     for (const k of kids) n += this.countTopics(k);
     return n;
+  }
+
+  /** Switches between the map and the outline view of the current sheet. */
+  toggleOutline(): void {
+    this.outlineOn = !this.outlineOn;
+    this.canvas?.toggle(!this.outlineOn);
+    this.outlineEl?.toggle(this.outlineOn);
+    this.toolbar?.setPressed('outline', this.outlineOn);
+    if (this.outlineOn) this.renderOutlineNow();
+    else this.requestRender();
+  }
+
+  private renderOutlineNow(): void {
+    const host = this.outlineEl;
+    if (!host || !this.wb || !this.outlineOn) return;
+    // keep the caret in the title being edited when another edit redraws the outline
+    const active = host.ownerDocument.activeElement;
+    const focus = this.outlineFocus ?? (active && host.contains(active) ? active.getAttribute('data-topic-id') ?? undefined : undefined);
+    this.outlineFocus = undefined;
+    renderOutline(host, this.currentSheet(), {
+      rename: (id, title) => this.exec(() => rename(this.sheetId, id, title)),
+      fold: (id, folded) => this.exec(() => setFolded(this.sheetId, [id], folded)),
+      addAfter: (id) => {
+        const sheet = this.currentSheet();
+        const cmd = id === sheet.rootTopic.id ? addChild(this.sheetId, id) : addSibling(this.sheetId, id);
+        this.outlineFocus = cmd.topicId;
+        this.exec(() => cmd);
+      },
+      select: (id) => this.selection.select(id),
+    }, focus);
   }
 
   /** Read-only Gantt chart of the current sheet's planned tasks. */

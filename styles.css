@@ -805,3 +805,33 @@
 .mw-gantt-empty { color: var(--text-muted); padding: var(--size-4-4); }
 .mw-gantt-toolbar { display: flex; justify-content: flex-end; gap: var(--size-2-2); margin-bottom: var(--size-2-2); }
 .mw-gantt-fold { fill: var(--text-muted); cursor: pointer; }
+
+/* ---- outline view (XMind's "Outliner") ---- */
+.mw-root .mw-outline {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 72px var(--size-4-8) 96px;
+  background: var(--background-primary);
+}
+.mw-outline-page { max-width: 760px; margin: 0 auto; }
+.mw-outline-line { display: flex; align-items: center; gap: var(--size-2-3); min-height: 30px; }
+.mw-outline-title { outline: none; flex: 1 1 auto; min-width: 2em; border-radius: var(--radius-s); padding: 0 var(--size-2-1); }
+.mw-outline-title:focus { background: var(--background-modifier-hover); }
+.mw-outline-depth-0 > .mw-outline-line .mw-outline-title { font-size: 2em; font-weight: 700; }
+.mw-outline-depth-1 > .mw-outline-line .mw-outline-title { font-size: 1.4em; font-weight: 700; }
+.mw-outline-depth-1 { margin-top: var(--size-4-6); }
+.mw-outline-children { margin-left: var(--size-4-6); }
+.mw-outline-lead { flex: 0 0 18px; display: inline-flex; justify-content: center; color: var(--text-muted); }
+.mw-outline-lead.is-fold { cursor: pointer; }
+.mw-outline-lead.is-bullet::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--text-normal); }
+.mw-outline-lead.is-bullet.is-folded::before { box-shadow: 0 0 0 3px var(--background-modifier-border); }
+.mw-outline-progress {
+  flex: 0 0 auto; width: 14px; height: 14px; border-radius: 50%;
+  border: 1.5px solid var(--text-muted);
+  background: conic-gradient(var(--text-muted) var(--mw-progress, 0deg), transparent 0);
+}
+.mw-outline-check { flex: 0 0 auto; width: 14px; height: 14px; border: 1.5px solid var(--text-muted); border-radius: 3px; }
+.mw-outline-check.is-done { background: var(--interactive-accent); border-color: var(--interactive-accent); }
+.mw-outline-meta { display: flex; gap: var(--size-2-2); flex-wrap: wrap; margin: 2px 0 var(--size-2-3) calc(18px + 14px + var(--size-2-3) * 2); }
+.mw-outline-pill { font-size: var(--font-ui-smaller); padding: 1px var(--size-2-3); border-radius: var(--radius-l); background: var(--background-secondary); border: 1px solid var(--background-modifier-border); }
