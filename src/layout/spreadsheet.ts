@@ -1,6 +1,7 @@
 import type { Point, Topic } from '../model/types';
-import type { InternalContext } from './registry';
 import type { LayoutContext, LayoutEngine, Rect } from './types';
+import { build, place } from './flow';
+import type { Node } from './flow';
 
 /**
  * Spreadsheet structure (org.xmind.ui.spreadsheet), read from "Stimmungsverfolger einer Woche.xmind":
@@ -8,8 +9,9 @@ import type { LayoutContext, LayoutEngine, Rect } from './types';
  * `org.xmind.ui.spreadsheet` extension of the central topic. A subtopic of a row sits in the column whose name
  * is among its labels. The header row and the grid lines are drawn from `LayoutResult.grid`.
  *
- * shortcut: only a spreadsheet as the central topic's structure is handled (one grid per sheet, depths 1 and 2);
- * children of cells are not placed. Upgrade when a sample file has a nested table or deeper cells.
+ * shortcut: only a spreadsheet as the central topic's structure is handled (one grid per sheet, depths 1 and 2).
+ * Sub-topics of a cell hang to its right like a logic chart (XMind 27, Strukturen-Test.xmind) and widen the column
+ * when they need room.
  */
 export const SPREADSHEET_ID = 'org.xmind.ui.spreadsheet';
 
@@ -59,18 +61,29 @@ export const spreadsheetEngine: LayoutEngine = {
     const columns = names.length || !rows.some((r) => r.children.attached.length) ? names : [''];
     const hasCols = columns.length > 0;
 
-    const cellSize = new Map<string, { w: number; h: number }>();
+    const cellSize = new Map<string, { w: number; h: number; node?: Node; reach: number }>();
     for (const row of rows) {
       for (const cell of row.children.attached) {
+        if (cell.children.attached.length) {
+          // a cell with sub-topics is a small logic chart; the cell keeps its own width and the chart hangs to its right
+          const node = build(ctx, cell, 'sub', 2, { spec: { kind: 'logic', dir: 'right', shape: 'rounded-elbow' } }, 'right', 'child');
+          cellSize.set(cell.id, { w: node.w, h: node.ext.t + node.ext.b, node, reach: node.w / 2 + node.ext.r });
+          continue;
+        }
         const m = ctx.measure(cell, 'sub', { textWidth: CELL_TEXT_W });
-        cellSize.set(cell.id, { w: m.width, h: m.height + (m.below ?? 0) });
+        cellSize.set(cell.id, { w: m.width, h: m.height + (m.below ?? 0), reach: 0 });
       }
     }
     const heads = rows.map((r) => ctx.measure(r, 'main', hasCols ? { textWidth: HEAD_TEXT_W } : undefined));
     const rootSize = ctx.measure(topic, 'central');
     // Without columns (an empty table) the rows are as wide as the widest row head or the title.
     const headW = hasCols ? ROW_HEAD_W : Math.max(rootSize.width, ...heads.map((h) => h.width + 24));
-    const colW = columns.map(() => COL_W);
+    // a column is widened by the widest chart in it
+    const colW = columns.map((_, ci) => {
+      let w = COL_W;
+      for (const row of rows) for (const cell of row.children.attached) if (columnOf(cell, columns) === ci) w = Math.max(w, CELL_PAD * 2 + (cellSize.get(cell.id)?.reach ?? 0));
+      return w;
+    });
     const width = headW + colW.reduce((a, b) => a + b, 0);
     const title = ctx.measure(topic, 'central', { textWidth: width - 48 });
     const TITLE_H = Math.max(MIN_TITLE_H, title.height);
@@ -132,8 +145,21 @@ export const spreadsheetEngine: LayoutEngine = {
       const used = columns.map(() => y + CELL_PAD);
       for (const cell of row.children.attached) {
         const c = columnOf(cell, columns);
-        const size = cellSize.get(cell.id) as { w: number; h: number };
+        const size = cellSize.get(cell.id) as { w: number; h: number; node?: Node };
         const cy = used[c] as number;
+        if (size.node) {
+          const cx = (colX[c] as number) + CELL_PAD + size.w / 2;
+          place(ctx, size.node, cx, cy + size.node.ext.t);
+          const placed = ctx.result.topics.get(cell.id);
+          if (placed) {
+            placed.parentId = row.id;
+            // measured at its natural width by the flow layout: no wrap width here, or the text would wrap differently
+            placed.alignStart = true;
+            placed.inGrid = true;
+          }
+          used[c] = cy + size.h + CELL_GAP;
+          continue;
+        }
         ctx.result.topics.set(cell.id, {
           topic: cell,
           role: 'sub',
@@ -146,9 +172,6 @@ export const spreadsheetEngine: LayoutEngine = {
           inGrid: true,
         });
         used[c] = cy + size.h + CELL_GAP;
-        if (cell.children.attached.length) {
-          (ctx as Partial<InternalContext>).warnings?.push(`Spreadsheet cell "${cell.title}" (topic ${cell.id}) has subtopics; they are not shown yet.`);
-        }
       }
       y += h;
     });

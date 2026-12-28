@@ -27,6 +27,7 @@ import {
   DEFAULT_LAYOUT_OPTIONS,
   EditorController,
   SUPPORTED_STRUCTURES,
+  effectiveStructure,
   Selection,
   addRelationship,
   addSheet,
@@ -84,6 +85,11 @@ function branchIconPaths(form: string): string[] {
 let sidebarOpen = false;
 
 type ObjectSelection = { kind: 'relationship' | 'boundary' | 'summary'; id: string; ownerId?: string };
+
+/** Readable name of a structureClass id (the id itself when it is not one we know). */
+function structureLabel(id: string): string {
+  return SUPPORTED_STRUCTURES.find((s) => s.id === id)?.label ?? id;
+}
 
 /**
  * Editor view for .xmind files. Owns the workbook of one open file: loading, rendering,
@@ -734,6 +740,7 @@ export class MindMapView extends FileView {
       lineWidthPt: pt(st.lineWidth),
       lineClass: st.lineClass ?? String(own['line-class'] ?? '').split('.').pop() ?? 'curve',
       structure: topic.structureClass,
+      effectiveStructure: effectiveStructure(this.currentSheet(), topic.id),
       width: topic.customWidth,
       opacityPct: Math.round(st.opacity * 100),
       alignByLevel: topic.id === this.currentSheet().rootTopic.id ? own['alignment-by-level'] === 'actived' : undefined,
@@ -883,7 +890,7 @@ export class MindMapView extends FileView {
     const first = ids[0] ? findTopic(this.currentSheet(), ids[0]) : undefined;
     const current = first?.structureClass;
     const menu = new Menu();
-    menu.addItem((i) => i.setTitle(t('menu.inheritStructure')).setChecked(!current).onClick(() => this.exec(() => setStructure(this.sheetId, ids, undefined))));
+    menu.addItem((i) => i.setTitle(`${t('menu.inheritStructure')} (${structureLabel(effectiveStructure(this.currentSheet(), ids[0] ?? ''))})`).setChecked(!current).onClick(() => this.exec(() => setStructure(this.sheetId, ids, undefined))));
     for (const s of SUPPORTED_STRUCTURES) {
       menu.addItem((i) => i.setTitle(s.label).setChecked(current === s.id).onClick(() => this.exec(() => setStructure(this.sheetId, ids, s.id))));
     }

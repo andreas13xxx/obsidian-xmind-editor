@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readWorkbook } from '../../src/format';
 import { layoutSheetWithWarnings } from '../../src/layout';
-import { options, overlappingPairs } from './helpers';
+import { options, overlappingPairs, sheetOf, T } from './helpers';
 import { describeFixtures } from '../helpers/fixtures';
 
 describeFixtures(['Stimmungsverfolger einer Woche'], 'spreadsheet structure', () => {
@@ -38,5 +38,19 @@ describeFixtures(['Stimmungsverfolger einer Woche'], 'spreadsheet structure', ()
         expect(r.y + r.height).toBeLessThanOrEqual(row.rect.y + row.rect.height);
       }
     }
+  });
+});
+
+describe('spreadsheet cells with sub-topics', () => {
+  it('hang them to the right of the cell inside the grid, without a warning', () => {
+    const root = T('table', [T('row', [T('cell', [T('c1'), T('c2')])])], { structureClass: 'org.xmind.ui.spreadsheet' });
+    const { result, warnings } = layoutSheetWithWarnings(sheetOf(root), options);
+    expect(warnings).toEqual([]);
+    const cell = result.topics.get('cell')!.rect;
+    const c1 = result.topics.get('c1')!.rect;
+    const grid = result.grid!.rect;
+    expect(c1.x).toBeGreaterThan(cell.x + cell.width);
+    expect(c1.x + c1.width).toBeLessThanOrEqual(grid.x + grid.width);
+    expect(overlappingPairs(result)).toEqual([]);
   });
 });

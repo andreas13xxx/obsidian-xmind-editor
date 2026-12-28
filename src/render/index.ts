@@ -718,10 +718,12 @@ function drawGrid(ctx: DrawCtx): SVGGElement | undefined {
   };
   cell(grid.title, null, undefined, lineColour(grid.titleOwner), handOf(grid.titleOwner));
   (grid.moreTitles ?? []).forEach((t, i) => cell(t, null, undefined, lineColour(grid.moreTitleOwners?.[i]), handOf(grid.moreTitleOwners?.[i])));
-  if (grid.corner) cell(grid.corner, head);
+  // a header in the colour of its lines would melt into the title bar: XMind's default lines are black
+  const headLine = base.toLowerCase() === head.toLowerCase() ? '#000000' : base;
+  if (grid.corner) cell(grid.corner, head, undefined, headLine);
   // tree table: the grid lines are grey like the title's border, not the central topic's line colour
   if (grid.lines) grid.lines.forEach((r, i) => cell(r, null, undefined, lineColour(grid.lineOwners?.[i]), handOf(grid.lineOwners?.[i])));
-  for (const c of grid.columns) cell(c.rect, head, c.title);
+  for (const c of grid.columns) cell(c.rect, head, c.title, headLine);
   for (const r of grid.rows) cell(r.rect, null);
   return g;
 }

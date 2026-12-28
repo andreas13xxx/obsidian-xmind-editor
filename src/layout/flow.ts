@@ -61,6 +61,8 @@ export interface Node {
   bounds: BoundaryItem[];
   /** Fishbone spine and bone starts, as distance from the head center along the spine (`sign` = direction). */
   fish?: { sign: 1 | -1; end: number; starts: number[] };
+  /** Fishbone bone: where each sub-topic's stub leaves the bone, relative to the node's centre. */
+  stubs?: Point[];
   /** Brace spine, relative to the node center (brace structures only). */
   spine?: { x: number; y1: number; y2: number };
   link: 'child' | 'callout' | 'summary' | 'floating' | 'root';
@@ -148,6 +150,9 @@ function childSpec(ctx: LayoutContext, parent: Node, kid: Topic, side: Side): { 
     if (s.kind === 'org') return { spec: s };
     return { spec: { ...s, dir: side } }; // tree / brace follow the side they sit on
   }
+  // a stage of a vertical timeline with free stages that names no structure hangs its sub-topics like a tree chart, on the
+  // side of the axis it sits on (XMind 27, Strukturen-Test.xmind)
+  if (!kid.structureClass && own.kind === 'timeline' && own.free && parent.depth === 0) return { spec: { kind: 'tree', dir: side, shape: 'elbow' } };
   if (!kid.structureClass) return { spec: own };
   return resolveSpec(ctx, kid, '');
 }
@@ -285,7 +290,8 @@ export function build(
     const rn = rightNumber(topic);
     const right: Node[] = [];
     const left: Node[] = [];
-    const split = order === 'clockwise' || order === 'anticlockwise' ? balancedSplit(ctx, topic, kidRole, depth, node) : undefined;
+    // without a stored `right-number` an unbalanced map splits by height like a clockwise one (Strukturen-Test.xmind, 5 topics: 2 right, 3 left)
+    const split = order === 'clockwise' || order === 'anticlockwise' || (order === 'unbalanced' && rn === undefined) ? balancedSplit(ctx, topic, kidRole, depth, node) : undefined;
     attached.forEach((k, i) => {
       const s = split !== undefined ? (i < split ? 'right' : 'left') : sideOfMapKid(order, i, attached.length, rn);
       const kid = build(ctx, k, kidRole, depth + 1, childSpec(ctx, node, k, s), s, 'child');
@@ -442,34 +448,69 @@ const FISH_STEP = 35;
 const FISH_GAP = 34;
 const FISH_SLANT = 0.55; // horizontal run of a bone per px of height (about 60 degrees)
 
+/**
+ * Sub-topics of a bone hang on the bone itself (XMind 27, Strukturen-Test.xmind and Versäumte Deadline.xmind): short
+ * horizontal stubs leave the slanted bone and point away from the head. The first sub-topic is the one nearest the
+ * main topic, 80px below its edge, the last one 73px from the spine; the bone is as long as that needs.
+ */
+const BONE_FIRST_STUB = 80;
+const BONE_LAST_STUB = 73;
+const BONE_STUB = 40;
+const BONE_EMPTY = 73;
+
 function fishboneOf(ctx: LayoutContext, node: Node, vGap: number): void {
   if (!node.kids.length) return;
   const sign: 1 | -1 = node.spec?.dir === 'right' ? 1 : -1;
-  const dy = Math.max(50, node.h / 2 + 17);
+  const empty = Math.max(BONE_EMPTY, node.h / 2 + 17);
   const starts: number[] = [];
   const far: number[] = [];
   let end = node.w / 2;
   node.kids.forEach((k, i) => {
     const up = i % 2 === 0;
     k.side = up ? 'up' : 'down';
-    // below the spine the first subtopic is the lowest, the mirror image of the bones above (Versäumte Deadline.xmind)
-    if (!up && k.kids.length > 1) {
-      stack([...k.kids].reverse(), vGap);
-      // summaries and boundaries were measured on the old positions
-      k.sums = [];
-      k.bounds = [];
-      if (k.spec) summariesOf(ctx, k, new Map([[k.spec.dir, k.kids]]), k.spec.dir);
-      boundariesOf(k);
-    }
-    k.ry = up ? -dy - k.ext.b : dy + k.ext.t;
-    const rise = up ? -(k.ry + k.h / 2) : k.ry - k.h / 2; // bone height
-    const near = sign < 0 ? k.ext.r : k.ext.l;
+    const subs = k.kids;
+    // distance of each sub-topic's stub from the spine, nearest the main topic first
+    let span = 0;
+    subs.forEach((c, j) => {
+      if (j) span += (subs[j - 1] as Node).ext.b + c.ext.t + vGap;
+    });
+    const L = subs.length ? BONE_FIRST_STUB + span + BONE_LAST_STUB : empty; // bone length (spine to the main topic's edge)
+    const calloutTop = Math.max(k.h / 2, ...k.callouts.map((c) => -(c.ry - c.ext.t)));
+    const calloutBottom = Math.max(k.h / 2, ...k.callouts.map((c) => c.ry + c.ext.b));
+    k.ry = up ? -(L + calloutBottom) : L + calloutTop;
+    // rebuild the extent: the box and its callouts, then the sub-topics as they are placed below
+    k.ext = { l: k.w / 2, r: k.w / 2, t: k.h / 2, b: k.h / 2 };
+    for (const c of k.callouts) grow(k.ext, c.rx - c.ext.l, c.rx + c.ext.r, c.ry - c.ext.t, c.ry + c.ext.b);
+    let d = L - BONE_FIRST_STUB;
+    const reach: number[] = [];
+    k.stubs = [];
+    subs.forEach((c, j) => {
+      if (j) d -= (subs[j - 1] as Node).ext.b + c.ext.t + vGap;
+      const y = up ? -d : d;
+      const dx = FISH_SLANT * (d - L); // the bone's x at this height, relative to the main topic's centre (towards the head)
+      c.side = sign < 0 ? 'left' : 'right';
+      c.rx = sign * (dx + BONE_STUB + c.w / 2);
+      c.ry = y - k.ry;
+      k.stubs?.push({ x: sign * dx, y: c.ry });
+      reach.push(FISH_SLANT * d + BONE_STUB + c.w / 2 + (sign < 0 ? c.ext.l : c.ext.r));
+      grow(k.ext, c.rx - c.ext.l, c.rx + c.ext.r, c.ry - c.ext.t, c.ry + c.ext.b);
+    });
+    // summaries and boundaries were measured on the old positions
+    k.sums = [];
+    k.bounds = [];
+    if (k.spec) summariesOf(ctx, k, new Map([[k.spec.dir, k.kids]]), k.spec.dir);
+    boundariesOf(k);
     const farExt = sign < 0 ? k.ext.l : k.ext.r;
     let u = i === 0 ? node.w / 2 + FISH_FIRST : (starts[i - 1] as number) + FISH_STEP;
-    if (i >= 2) u = Math.max(u, (far[i - 2] as number) + FISH_GAP + near - FISH_SLANT * rise);
-    const c = u + FISH_SLANT * rise;
+    if (i >= 2) {
+      u = Math.max(u, (far[i - 2] as number) + FISH_GAP + k.w / 2 - FISH_SLANT * L);
+      // the sub-topics of the bone before the previous one on this side must clear this bone at their own height
+      u = Math.max(u, (far[i - 2] as number) + FISH_GAP);
+    }
+    const c = u + FISH_SLANT * L;
     starts.push(u);
-    far.push(c + farExt);
+    const reachAbs = reach.length ? Math.max(...reach) + u : 0;
+    far.push(Math.max(c + k.w / 2, reachAbs));
     end = Math.max(end, c + farExt);
     k.rx = sign * c;
     grow(node.ext, k.rx - k.ext.l, k.rx + k.ext.r, k.ry - k.ext.t, k.ry + k.ext.b);
@@ -499,7 +540,7 @@ function timelineOf(node: Node): void {
 /** XMind puts the first sub-topic of a stage on the stage's own row; the rest of its subtree hangs below. */
 function alignFirstKid(k: Node): void {
   const first = k.kids[0];
-  if (!first || first.ry === 0) return;
+  if (!first || first.ry === 0 || k.spec?.kind === 'tree') return; // a tree chart hangs its sub-topics below the stage
   const dy = first.ry;
   for (const g of k.kids) g.ry -= dy;
   k.ext = { l: k.w / 2, r: k.w / 2, t: k.h / 2, b: k.h / 2 };
@@ -550,8 +591,40 @@ const TH_TAIL = 148;
 /** Length of the arrow that points from the axis to a stop. */
 export const TH_ARROW = 40;
 
+/** Stops on the axis (timeline.horizontal), measured on an XMind 27 screenshot: 98px from the head, 100px between stops. */
+const TA_GAP = 100;
+const TA_CHILD_FROM_STOP = 24;
+const TA_CHILD_GAP = 11;
+
+function timelineOnAxisOf(node: Node): void {
+  let x = node.w / 2;
+  const reach = { up: -Infinity, down: -Infinity };
+  node.kids.forEach((k, i) => {
+    const up = i % 2 === 0;
+    k.side = up ? 'up' : 'down';
+    k.stop = true;
+    let cursor = k.h / 2 + TA_CHILD_FROM_STOP;
+    for (const c of up ? [...k.kids].reverse() : k.kids) {
+      c.side = k.side;
+      c.rx = 6 + c.w / 2;
+      c.ry = up ? -(cursor + c.ext.b) : cursor + c.ext.t;
+      cursor += c.ext.t + c.ext.b + TA_CHILD_GAP;
+      grow(k.ext, c.rx - c.ext.l, c.rx + c.ext.r, c.ry - c.ext.t, c.ry + c.ext.b);
+    }
+    // the stops keep 100px between their boxes (children do not push them apart), but the children of two stops on
+    // one side must not touch
+    k.rx = Math.max(x + TA_GAP - 2 + k.w / 2, reach[k.side] + TH_SAME_GAP + k.ext.l);
+    reach[k.side] = k.rx + k.ext.r;
+    k.ry = 0;
+    x = k.rx + k.w / 2;
+    grow(node.ext, k.rx - k.ext.l, k.rx + k.ext.r, k.ry - k.ext.t, k.ry + k.ext.b);
+  });
+  node.axis = { start: node.w / 2, end: (node.kids[node.kids.length - 1] as Node).rx };
+}
+
 function timelineHOf(node: Node): void {
   if (!node.kids.length) return;
+  if (node.spec?.onAxis) return timelineOnAxisOf(node);
   const start = node.w / 2 + TH_AXIS_GAP;
   const reach = { up: -Infinity, down: -Infinity };
   let prev = start + TH_FIRST - TH_STEP;
@@ -561,7 +634,8 @@ function timelineHOf(node: Node): void {
     k.side = up ? 'up' : 'down';
     k.stop = true;
     let cursor = k.h / 2 + TH_CHILD_GAP;
-    for (const c of k.kids) {
+    // above the axis the first child is the top one (Strukturen-Test.xmind), so the stack grows outward from the last one
+    for (const c of up ? [...k.kids].reverse() : k.kids) {
       c.side = k.side;
       c.rx = TH_CHILD_DX + c.w / 2;
       c.ry = up ? -(cursor + c.ext.b) : cursor + c.ext.t;
@@ -775,6 +849,7 @@ export function place(ctx: LayoutContext, node: Node, cx: number, cy: number, pa
     for (const k of node.kids) {
       place(ctx, k, cx + k.rx, cy + k.ry, node);
       const up = k.side === 'up';
+      if (node.spec.onAxis) continue; // the stops sit on the axis: no stub, no dot
       res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx + k.rx, y: cy }, { x: cx + k.rx, y: cy + (up ? -TH_ARROW : TH_ARROW) }], shape: 'straight', fixed: true, marks: true });
     }
     return placeRest(ctx, node, rect, cx, cy);
@@ -825,9 +900,17 @@ export function place(ctx: LayoutContext, node: Node, cx: number, cy: number, pa
     return placeRest(ctx, node, rect, cx, cy);
   }
 
-  for (const k of node.kids) {
+  for (const [j, k] of node.kids.entries()) {
     place(ctx, k, cx + k.rx, cy + k.ry, node);
     if (node.spec?.kind === 'brace') continue; // the brace below is the only connector
+    const stub = node.stubs?.[j];
+    if (stub) {
+      // a sub-topic of a fishbone bone: a short level stub from the bone to the topic's near edge
+      const kr = rectOf(k, cx + k.rx, cy + k.ry);
+      const toward = k.side === 'left' ? kr.x + kr.width : kr.x;
+      res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx + stub.x, y: cy + stub.y }, { x: toward, y: kr.y + kr.height / 2 }], shape: 'straight', fixed: true });
+      continue;
+    }
     const kr = rectOf(k, cx + k.rx, cy + k.ry);
     const link = linkPoints(node, rect, k, kr, hGap);
     res.connectors.push({

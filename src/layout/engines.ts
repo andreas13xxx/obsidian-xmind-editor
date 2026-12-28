@@ -16,9 +16,10 @@ const E = 'elbow' as const;
 /** structureClass ids as used by XMind (verified against the sample files and the XMind structure list). */
 export const STRUCTURE_DEFS: readonly Def[] = [
   { id: 'org.xmind.ui.map.unbalanced', label: 'Map (unbalanced)', spec: { kind: 'map', dir: 'right', shape: C, order: 'unbalanced' } },
-  { id: 'org.xmind.ui.map', label: 'Map', spec: { kind: 'map', dir: 'right', shape: C, order: 'balanced' } },
+  // XMind 27 draws `map` and `map.anticlockwise` exactly like `map.clockwise` (Strukturen-Test.xmind, 5 main topics: 1-2 right, 5-4-3 left).
+  { id: 'org.xmind.ui.map', label: 'Map', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
   { id: 'org.xmind.ui.map.clockwise', label: 'Map (clockwise)', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
-  { id: 'org.xmind.ui.map.anticlockwise', label: 'Map (anticlockwise)', spec: { kind: 'map', dir: 'right', shape: C, order: 'anticlockwise' } },
+  { id: 'org.xmind.ui.map.anticlockwise', label: 'Map (anticlockwise)', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
   { id: 'org.xmind.ui.logic.right', label: 'Logic chart (right)', spec: { kind: 'logic', dir: 'right', shape: R } },
   { id: 'org.xmind.ui.logic.left', label: 'Logic chart (left)', spec: { kind: 'logic', dir: 'left', shape: R } },
   { id: 'org.xmind.ui.org-chart.down', label: 'Org chart (down)', spec: { kind: 'org', dir: 'down', shape: E } },
@@ -34,6 +35,8 @@ export const STRUCTURE_DEFS: readonly Def[] = [
   // Horizontal timeline with the topics on alternating sides of the axis, read from Eis herstellen.xmind and its
   // thumbnail (no other horizontal timeline variant has been seen yet).
   { id: 'org.xmind.ui.timeline.sided.horizontal', label: 'Timeline (horizontal)', spec: { kind: 'timelineH', dir: 'right', shape: 'straight' } },
+  // Seen in XMind 27 (Strukturen-Test.xmind): the stops sit on the axis in a row; their children go up and down in turn.
+  { id: 'org.xmind.ui.timeline.horizontal', label: 'Timeline (horizontal, stops on the axis)', spec: { kind: 'timelineH', dir: 'right', shape: 'straight', onAxis: true } },
   // Englisch Sprechfertigkeit.xmind writes the vertical timeline as `timeline.vertical` (no "through"); its stages sit in
   // the same column on the axis, and each stage brings its own structure (logic left/right) for its children.
   { id: 'org.xmind.ui.timeline.vertical', label: 'Timeline (vertical, free stages)', spec: { kind: 'timeline', dir: 'down', shape: 'straight', free: true } },
