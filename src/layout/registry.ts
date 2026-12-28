@@ -12,6 +12,8 @@ export interface FlowSpec {
   order?: MapOrder;
   /** Vertical timeline whose stages sit on alternating sides of the axis, each side stacked on its own. */
   free?: boolean;
+  /** Horizontal timeline whose stops sit on the axis itself (timeline.horizontal) instead of beside it. */
+  onAxis?: boolean;
 }
 
 /** Built-in engines carry a `spec`; engines without it are "external" (see flow.ts). */

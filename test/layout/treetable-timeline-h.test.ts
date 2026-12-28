@@ -123,6 +123,35 @@ describe('fishbone', () => {
   });
 });
 
+describe('fishbone sub-topics', () => {
+  it('hang on the bone between the spine and the main topic, pointing away from the head', () => {
+    const root = T('head', [T('up', [T('u1'), T('u2')])], { structureClass: 'org.xmind.ui.fishbone.leftHeaded' });
+    const r = layoutSheet(sheetOf(root), options);
+    const spineY = r.topics.get('head')!.rect.y + r.topics.get('head')!.rect.height / 2;
+    const up = r.topics.get('up')!.rect;
+    for (const id of ['u1', 'u2']) {
+      const c = r.topics.get(id)!.rect;
+      expect(c.y + c.height).toBeLessThan(spineY);
+      expect(c.y).toBeGreaterThan(up.y + up.height);
+    }
+    const stub = r.connectors.find((x) => x.toId === 'u1')!;
+    expect(stub.points).toHaveLength(2);
+    expect(stub.points[0]!.y).toBeCloseTo(stub.points[1]!.y, 5); // level
+    // leftHeaded: the bone runs right, so the stub starts on the bone and ends at the sub-topic to its right
+    expect(stub.points[1]!.x).toBeGreaterThan(stub.points[0]!.x);
+  });
+});
+
+describe('fishbone with many bones', () => {
+  for (const id of ['org.xmind.ui.fishbone.rightHeaded', 'org.xmind.ui.fishbone.leftHeaded']) {
+    it(`${id}: sub-topics of different bones do not overlap`, () => {
+      const bones = ['a', 'b', 'c', 'd', 'e'].map((n) => T(n, [T(`${n}1 a rather long sub-topic title`, [T(`${n}11`)]), T(`${n}2`)]));
+      const r = layoutSheet(sheetOf(T('head', bones, { structureClass: id })), options);
+      expect(overlappingPairs(r)).toEqual([]);
+    });
+  }
+});
+
 describe('review fixes', () => {
   it('timeline stop: a child without own structure keeps its grandchildren apart from it', () => {
     const root = T('head', [T('a', [T('a1', [T('a2')])])], { structureClass: TIMELINE_H });

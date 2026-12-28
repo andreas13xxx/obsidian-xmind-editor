@@ -37,6 +37,8 @@ export interface SidebarModel {
   lineClass: string;
   /** structureClass set on the topic itself, undefined when inherited. */
   structure: string | undefined;
+  /** structureClass the topic is drawn with (own, inherited or the sheet's default). */
+  effectiveStructure: string;
   /** Fixed width in px, undefined when the text decides. */
   width: number | undefined;
   opacityPct: number;
@@ -386,7 +388,8 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   // ---- structure
   const st = section('sidebar.structure');
   const ss = row(st, 'sidebar.structure').createEl('select');
-  ss.createEl('option', { text: t('menu.inheritStructure'), attr: { value: '' } });
+  const inheritedLabel = structures.find((s) => s.id === m.effectiveStructure)?.label ?? m.effectiveStructure;
+  ss.createEl('option', { text: `${t('menu.inheritStructure')} (${inheritedLabel})`, attr: { value: '' } });
   for (const s of structures) ss.createEl('option', { text: s.label, attr: { value: s.id } });
   ss.value = m.structure ?? '';
   ss.addEventListener('change', () => h.setStructure(ss.value || undefined));

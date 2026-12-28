@@ -1,6 +1,7 @@
 /** Public entry of the layout layer. */
 import type { Rect } from './types';
-import type { Sheet } from '../model/types';
+import type { Sheet, Topic } from '../model/types';
+import { pathOf } from '../model/tree';
 import { LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
 import { BUILTIN_ENGINES, STRUCTURE_DEFS } from './engines';
 import { spreadsheetEngine } from './spreadsheet';
@@ -22,6 +23,21 @@ registerEngine(treetableLeftEngine);
 export const DEFAULT_LAYOUT_OPTIONS: Omit<LayoutOptions, 'measure'> = { hGap: 40, vGap: 12 };
 
 export const SUPPORTED_STRUCTURES: { id: string; label: string }[] = STRUCTURE_DEFS.map((d) => ({ id: d.id, label: d.label }));
+
+/**
+ * The structure a topic is drawn with: its own `structureClass`, else the nearest ancestor's, else the sheet's default
+ * (`mainTopic` below the central topic, `centralTopic` for the central topic itself and everything that has no default).
+ */
+export function effectiveStructure(sheet: Sheet, topicId: string): string {
+  const defaults = structureDefaultsOf(sheet);
+  const path = pathOf(sheet, topicId);
+  for (let i = path.length - 1; i >= 0; i--) {
+    const own = (path[i] as Topic).structureClass;
+    if (own) return own;
+    if (i === 1 && defaults?.mainTopic) return defaults.mainTopic;
+  }
+  return defaults?.centralTopic ?? DEFAULT_STRUCTURE;
+}
 
 export interface LayoutOutcome {
   result: LayoutResult;

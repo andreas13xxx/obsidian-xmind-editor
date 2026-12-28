@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutSheet, layoutSheetWithWarnings, neighbor, SUPPORTED_STRUCTURES } from '../../src/layout';
+import { effectiveStructure, layoutSheet, layoutSheetWithWarnings, neighbor, SUPPORTED_STRUCTURES } from '../../src/layout';
 import type { PlacedTopic } from '../../src/layout';
 import { cx, cy, options, overlappingPairs, sheetOf, T } from './helpers';
 
@@ -38,6 +38,9 @@ describe('every structure', () => {
       } else if (s.id.includes('timeline.sided.horizontal')) {
         // the axis, an arrow per stop (4) and a line per child of a stop (6)
         expect(r.connectors).toHaveLength(11);
+      } else if (s.id === 'org.xmind.ui.timeline.horizontal') {
+        // the axis and a line per child of a stop (6); the stops sit on the axis and have no stub of their own
+        expect(r.connectors).toHaveLength(7);
       } else expect(r.connectors.filter((c) => c.shape !== 'bracket')).toHaveLength(10);
       const again = layoutSheet(sheet, options);
       expect([...again.topics.values()].map((p) => p.rect)).toEqual([...r.topics.values()].map((p) => p.rect));
@@ -46,7 +49,7 @@ describe('every structure', () => {
         if (!p.parentId) continue;
         const par = get(r, p.parentId);
         // the free timeline was measured on XMind: its stages sit 16px beside the axis
-        if (s.id.includes('tree') || s.id === 'org.xmind.ui.timeline.vertical') continue;
+        if (s.id.includes('tree') || s.id === 'org.xmind.ui.timeline.vertical' || s.id === 'org.xmind.ui.timeline.horizontal') continue;
         const dx = Math.max(p.rect.x - (par.rect.x + par.rect.width), par.rect.x - (p.rect.x + p.rect.width));
         const dy = Math.max(p.rect.y - (par.rect.y + par.rect.height), par.rect.y - (p.rect.y + p.rect.height));
         expect(Math.max(dx, dy)).toBeGreaterThanOrEqual(options.hGap - 0.001);
@@ -103,9 +106,9 @@ describe('map structures', () => {
     expect(['a', 'b', 'c', 'd'].map((i) => sideOf(r, i))).toEqual(['right', 'right', 'left', 'left']);
     expect(cy(get(r, 'c'))).toBeGreaterThan(cy(get(r, 'd')));
   });
-  it('balanced alternates', () => {
+  it('map looks like clockwise in XMind 27 (Strukturen-Test.xmind)', () => {
     const r = layoutSheet(sheetOf(tree('org.xmind.ui.map')), options);
-    expect(['a', 'b', 'c', 'd'].map((i) => sideOf(r, i))).toEqual(['right', 'left', 'right', 'left']);
+    expect(['a', 'b', 'c', 'd'].map((i) => sideOf(r, i))).toEqual(['right', 'right', 'left', 'left']);
   });
   it('clockwise: right top->bottom, then left bottom->top', () => {
     const r = layoutSheet(sheetOf(tree('org.xmind.ui.map.clockwise')), options);
@@ -113,10 +116,10 @@ describe('map structures', () => {
     expect(cy(get(r, 'a'))).toBeLessThan(cy(get(r, 'b')));
     expect(cy(get(r, 'c'))).toBeGreaterThan(cy(get(r, 'd')));
   });
-  it('anticlockwise: right bottom->top, then left top->bottom', () => {
+  it('anticlockwise looks like clockwise in XMind 27 (Strukturen-Test.xmind)', () => {
     const r = layoutSheet(sheetOf(tree('org.xmind.ui.map.anticlockwise')), options);
-    expect(cy(get(r, 'a'))).toBeGreaterThan(cy(get(r, 'b')));
-    expect(cy(get(r, 'c'))).toBeLessThan(cy(get(r, 'd')));
+    expect(cy(get(r, 'a'))).toBeLessThan(cy(get(r, 'b')));
+    expect(cy(get(r, 'c'))).toBeGreaterThan(cy(get(r, 'd')));
   });
 });
 
@@ -274,5 +277,16 @@ describe('clockwise map split', () => {
     root.structureClass = 'org.xmind.ui.map.clockwise';
     const r = layoutSheet(sheetOf(root), options);
     expect(['a', 'big', 'c', 'd', 'e', 'f'].map((i) => sideOf(r, i))).toEqual(['right', 'right', 'left', 'left', 'left', 'left']);
+  });
+});
+
+describe('effectiveStructure', () => {
+  it('takes the own id, else the nearest ancestor, else the default', () => {
+    const own = sheetOf(T('root', [T('a', [T('a1')], { structureClass: 'org.xmind.ui.tree.right' }), T('b')], { structureClass: 'org.xmind.ui.logic.left' }));
+    expect(effectiveStructure(own, 'root')).toBe('org.xmind.ui.logic.left');
+    expect(effectiveStructure(own, 'a1')).toBe('org.xmind.ui.tree.right');
+    expect(effectiveStructure(own, 'b')).toBe('org.xmind.ui.logic.left');
+    const none = sheetOf(T('root', [T('a')]));
+    expect(effectiveStructure(none, 'a')).toBe('org.xmind.ui.map.unbalanced');
   });
 });
