@@ -20,12 +20,26 @@ export const STRUCTURE_DEFS: readonly Def[] = [
   { id: 'org.xmind.ui.map', label: 'Map', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
   { id: 'org.xmind.ui.map.clockwise', label: 'Map (clockwise)', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
   { id: 'org.xmind.ui.map.anticlockwise', label: 'Map (anticlockwise)', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
+  // XMind 27 (Strukturen-Test-2.xmind): these draw like the structures they are named after
+  { id: 'org.xmind.ui.map.floating', label: 'Map (floating)', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
+  { id: 'org.xmind.ui.map.floating.clockwise', label: 'Map (floating, clockwise)', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
+  { id: 'org.xmind.ui.map.floating.anticlockwise', label: 'Map (floating, anticlockwise)', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
+  { id: 'org.xmind.ui.map.unbalanced.symmetric', label: 'Map (symmetric)', spec: { kind: 'map', dir: 'right', shape: C, order: 'clockwise' } },
+  { id: 'org.xmind.ui.logic-chart.right', label: 'Logic chart (right, XMind 27)', spec: { kind: 'logic', dir: 'right', shape: R } },
+  { id: 'org.xmind.ui.logic-chart.left', label: 'Logic chart (left, XMind 27)', spec: { kind: 'logic', dir: 'left', shape: R } },
   { id: 'org.xmind.ui.logic.right', label: 'Logic chart (right)', spec: { kind: 'logic', dir: 'right', shape: R } },
   { id: 'org.xmind.ui.logic.left', label: 'Logic chart (left)', spec: { kind: 'logic', dir: 'left', shape: R } },
   { id: 'org.xmind.ui.org-chart.down', label: 'Org chart (down)', spec: { kind: 'org', dir: 'down', shape: E } },
   { id: 'org.xmind.ui.org-chart.up', label: 'Org chart (up)', spec: { kind: 'org', dir: 'up', shape: E } },
   { id: 'org.xmind.ui.tree.right', label: 'Tree chart (right)', spec: { kind: 'tree', dir: 'right', shape: E } },
   { id: 'org.xmind.ui.tree.left', label: 'Tree chart (left)', spec: { kind: 'tree', dir: 'left', shape: E } },
+  { id: 'org.xmind.ui.tree.right.btt', label: 'Tree chart (right, upwards)', spec: { kind: 'tree', dir: 'right', shape: E, up: true } },
+  { id: 'org.xmind.ui.tree.left.btt', label: 'Tree chart (left, upwards)', spec: { kind: 'tree', dir: 'left', shape: E, up: true } },
+  // trunk along the head's edge: "right" has its branches on the left of the trunk (XMind 27, Strukturen-Test-2.xmind)
+  { id: 'org.xmind.ui.tree.branch-aligned.right', label: 'Tree chart (branch aligned, right)', spec: { kind: 'tree', dir: 'left', shape: E, edge: true } },
+  { id: 'org.xmind.ui.tree.branch-aligned.left', label: 'Tree chart (branch aligned, left)', spec: { kind: 'tree', dir: 'right', shape: E, edge: true } },
+  { id: 'org.xmind.ui.tree.branch-aligned.right.btt', label: 'Tree chart (branch aligned, right, upwards)', spec: { kind: 'tree', dir: 'left', shape: E, edge: true, up: true } },
+  { id: 'org.xmind.ui.tree.branch-aligned.left.btt', label: 'Tree chart (branch aligned, left, upwards)', spec: { kind: 'tree', dir: 'right', shape: E, edge: true, up: true } },
   { id: 'org.xmind.ui.brace.right', label: 'Brace (right)', spec: { kind: 'brace', dir: 'right', shape: 'straight' } },
   { id: 'org.xmind.ui.brace.left', label: 'Brace (left)', spec: { kind: 'brace', dir: 'left', shape: 'straight' } },
   // Fishbone: id rightHeaded seen in Fisch.xmind (head on the right, bones grow to the left); leftHeaded is named
@@ -40,6 +54,7 @@ export const STRUCTURE_DEFS: readonly Def[] = [
   // Englisch Sprechfertigkeit.xmind writes the vertical timeline as `timeline.vertical` (no "through"); its stages sit in
   // the same column on the axis, and each stage brings its own structure (logic left/right) for its children.
   { id: 'org.xmind.ui.timeline.vertical', label: 'Timeline (vertical, free stages)', spec: { kind: 'timeline', dir: 'down', shape: 'straight', free: true } },
+  { id: 'org.xmind.ui.timeline.vertical.btt', label: 'Timeline (vertical, upwards)', spec: { kind: 'timeline', dir: 'down', shape: 'straight', free: true, up: true } },
   { id: 'org.xmind.ui.timeline.through.vertical', label: 'Timeline (vertical, through)', spec: { kind: 'timeline', dir: 'down', shape: 'straight' } },
 ];
 

@@ -6,7 +6,7 @@ import { LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
 import { BUILTIN_ENGINES, STRUCTURE_DEFS } from './engines';
 import { gridEngine } from './grid';
 import { spreadsheetEngine } from './spreadsheet';
-import { treetableEngine, treetableLeftEngine } from './treetable';
+import { treetableEngine, treetableLeftEngine, treetableRightEngine } from './treetable';
 import { build, flowSpec, place } from './flow';
 import { DEFAULT_STRUCTURE, getEngine, newContext, registerEngine } from './registry';
 import type { FlowSpec, InternalContext } from './registry';
@@ -21,6 +21,7 @@ registerEngine(spreadsheetEngine);
 registerEngine(gridEngine);
 registerEngine(treetableEngine);
 registerEngine(treetableLeftEngine);
+registerEngine(treetableRightEngine);
 
 export const DEFAULT_LAYOUT_OPTIONS: Omit<LayoutOptions, 'measure'> = { hGap: 40, vGap: 12 };
 

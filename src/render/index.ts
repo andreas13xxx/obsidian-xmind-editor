@@ -361,6 +361,7 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   const override = lineClass ? CONNECTOR_CLASS[lineClass.toLowerCase()] : undefined;
   let points = c.points;
   let tangent = c.tangent;
+  let trunk = false;
   const axis = c.axis;
   // The branch form of the file wins over the form the structure would draw; trees and braces keep their own geometry.
   if (!c.fixed && override && c.shape !== 'bracket' && c.shape !== 'fishbone-bone' && points.length !== 3 && override !== c.shape) {
@@ -370,7 +371,13 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
     if (tangent && (override !== 'curve' || lineClass?.toLowerCase() === 'bight')) {
       // the fan start is only for curves; other forms leave from the middle of the side
       const pr = parent?.rect;
-      if (pr) points = [{ x: b.x >= pr.x + pr.width / 2 ? pr.x + pr.width : pr.x, y: pr.y + pr.height / 2 }, b];
+      if (pr && lineClass?.toLowerCase() === 'roundedelbow') {
+        // rounded elbows from the central topic of a map share one trunk through its centre (Projekt Werbung2.xmind)
+        const mx = pr.x + pr.width / 2;
+        points = [{ x: mx, y: pr.y + pr.height / 2 }, { x: mx, y: b.y }, b];
+        shape = 'rounded-elbow';
+        trunk = true;
+      } else if (pr) points = [{ x: b.x >= pr.x + pr.width / 2 ? pr.x + pr.width : pr.x, y: pr.y + pr.height / 2 }, b];
       tangent = undefined;
     } else points = [a, b];
   }
@@ -446,12 +453,14 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   let p: SVGPathElement;
   const bight = lineClass?.toLowerCase() === 'bight';
   if ((style.tapered || bight) && shape !== 'bracket') {
-    p = el(ctx.doc, 'path', { d: taperedPath(points, shape, style.lineWidth * 2.2, { ...(tangent && { tangent }), axis }), class: 'mw-connector mw-tapered', stroke: 'none' });
+    // the trunk of a map takes the line width of the central topic it leaves (5pt in Projekt Werbung2.xmind)
+    const lw = trunk && parent ? resolveStyle(ctx.env, parent.topic, parent.role).lineWidth : style.lineWidth;
+    p = el(ctx.doc, 'path', { d: taperedPath(points, shape, lw * 2.2, { ...(tangent && { tangent }), axis }), class: 'mw-connector mw-tapered', stroke: 'none' });
     paint(p, 'fill', style.lineColor);
   } else {
     p = el(ctx.doc, 'path', { d: customD ?? connectorPath(points, shape, { ...(tangent && { tangent }), axis }), class: 'mw-connector', fill: 'none', 'stroke-linecap': 'round' });
     const pst = style.patternNone && parent ? resolveStyle(ctx.env, parent.topic, parent.role) : style;
-    lineAttrs(p, style.lineColor, pst.lineWidth, pst.linePattern);
+    lineAttrs(p, style.lineColor, trunk && parent ? resolveStyle(ctx.env, parent.topic, parent.role).lineWidth : pst.lineWidth, pst.linePattern);
   }
   if (style.handDrawn) p.setAttribute('filter', `url(#${HAND_FILTER})`);
   p.setAttribute('data-from-id', c.fromId);

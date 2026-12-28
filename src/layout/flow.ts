@@ -153,7 +153,8 @@ function childSpec(ctx: LayoutContext, parent: Node, kid: Topic, side: Side): { 
   // a stage of a vertical timeline with free stages that names no structure hangs its sub-topics like a tree chart, on the
   // side of the axis it sits on (XMind 27, Strukturen-Test.xmind)
   if (!kid.structureClass && own.kind === 'timeline' && own.free && parent.depth === 0) return { spec: { kind: 'tree', dir: side, shape: 'elbow' } };
-  if (!kid.structureClass) return { spec: own };
+  // only the head of an upward or edge-aligned structure is special; the levels below are plain
+  if (!kid.structureClass) return { spec: own.up ? { ...own, up: false } : own };
   return resolveSpec(ctx, kid, '');
 }
 
@@ -418,24 +419,29 @@ function braceSpine(node: Node, dir: Side, gap: number): void {
 }
 
 /** Children below the parent, indented, one per row. */
+const EDGE_TRUNK_GAP = 47;
+
 function treeOf(node: Node, dir: Side, hGap: number, vGap: number): void {
   if (!node.kids.length) return;
-  const indent = Math.max(12, hGap / 2);
+  const edge = node.spec?.edge === true;
+  const up = node.spec?.up === true;
+  // aligned to the branch: the head's trunk runs along its edge, the trunk of a branch down its middle (XMind 27 screenshot)
+  const indent = edge ? (node.depth === 0 ? EDGE_TRUNK_GAP : node.w / 2) : Math.max(12, hGap / 2);
   let cursor = node.h / 2 + vGap;
   for (const k of node.kids) {
-    k.ry = cursor + k.ext.t;
+    // upwards: the first branch is nearest the head and the rest are stacked above it
+    k.ry = up ? -(cursor + k.ext.b) : cursor + k.ext.t;
     cursor += k.ext.t + k.ext.b + vGap;
     if (dir === 'left') {
       k.rx = node.w / 2 - indent - k.ext.r;
-      node.ext.l = Math.max(node.ext.l, -k.rx + k.ext.l);
-      node.ext.r = Math.max(node.ext.r, k.rx + k.ext.r);
     } else {
       k.rx = -node.w / 2 + indent + k.ext.l;
-      node.ext.r = Math.max(node.ext.r, k.rx + k.ext.r);
-      node.ext.l = Math.max(node.ext.l, -k.rx + k.ext.l);
     }
+    node.ext.r = Math.max(node.ext.r, k.rx + k.ext.r);
+    node.ext.l = Math.max(node.ext.l, -k.rx + k.ext.l);
   }
-  node.ext.b = Math.max(node.ext.b, cursor - vGap);
+  if (up) node.ext.t = Math.max(node.ext.t, cursor - vGap);
+  else node.ext.b = Math.max(node.ext.b, cursor - vGap);
 }
 
 /**
@@ -557,17 +563,19 @@ const FREE_STEP = 1.3;
  * alternate right/left of the axis, 16px from it; each side is stacked on its own with about 15px between blocks.
  */
 function timelineFreeOf(node: Node): void {
+  const up = node.spec?.up === true;
   const start = node.h / 2 + FREE_BLOCK_GAP;
   const cursor = { right: start, left: start };
-  let prevY = -Infinity;
+  let prevY = up ? Infinity : -Infinity;
   for (const k of node.kids) {
     alignFirstKid(k);
     const right = k.side !== 'left';
     const c = right ? 'right' : 'left';
-    // the stages keep their order down the axis: each is at least 1.3 stage heights below the previous one
-    k.ry = Math.max(cursor[c] + k.ext.t, prevY + k.h * FREE_STEP);
+    // the stages keep their order along the axis: each is at least 1.3 stage heights beyond the previous one
+    // (upwards: the first stage is nearest the head, at the bottom; a stage's own sub-topics hang below it)
+    k.ry = up ? Math.min(-(cursor[c] + k.ext.b), prevY - k.h * FREE_STEP) : Math.max(cursor[c] + k.ext.t, prevY + k.h * FREE_STEP);
     prevY = k.ry;
-    cursor[c] = k.ry + k.ext.b + FREE_BLOCK_GAP;
+    cursor[c] = up ? -k.ry + k.ext.t + FREE_BLOCK_GAP : k.ry + k.ext.b + FREE_BLOCK_GAP;
     k.rx = right ? FREE_AXIS_GAP + k.ext.l : -(FREE_AXIS_GAP + k.ext.r);
     grow(node.ext, k.rx - k.ext.l, k.rx + k.ext.r, k.ry - k.ext.t, k.ry + k.ext.b);
   }
@@ -802,7 +810,10 @@ function linkPoints(parent: Node, pr: Rect, kid: Node, kr: Rect, hGap: number): 
   if (kind === 'tree') {
     const indent = Math.max(12, hGap / 2);
     const left = kid.side === 'left';
-    const s = { x: left ? pr.x + pr.width - indent / 2 : pr.x + indent / 2, y: pr.y + pr.height };
+    const edge = parent.spec?.edge === true;
+    const up = parent.spec?.up === true;
+    const sx = edge ? (parent.depth === 0 ? (left ? pr.x + pr.width : pr.x) : pcx) : left ? pr.x + pr.width - indent / 2 : pr.x + indent / 2;
+    const s = { x: sx, y: up ? pr.y : pr.y + pr.height };
     const e = { x: left ? kr.x + kr.width : kr.x, y: kcy };
     return { points: [s, { x: s.x, y: e.y }, e] };
   }
@@ -876,17 +887,18 @@ export function place(ctx: LayoutContext, node: Node, cx: number, cy: number, pa
     return placeRest(ctx, node, rect, cx, cy);
   }
   if (node.spec?.kind === 'timeline' && node.spec.free && root) {
-    let end = rect.y + rect.height;
+    const up = node.spec.up === true;
+    let end = up ? rect.y : rect.y + rect.height;
     for (const k of node.kids) {
       place(ctx, k, cx + k.rx, cy + k.ry, node);
       const kr = rectOf(k, cx + k.rx, cy + k.ry);
       const my = kr.y + kr.height / 2;
-      end = Math.max(end, my);
+      end = up ? Math.min(end, my) : Math.max(end, my);
       const right = k.side !== 'left';
       res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx, y: my }, { x: right ? kr.x : kr.x + kr.width, y: my }], shape: 'straight', axis: 'h' });
     }
     const last = node.kids[node.kids.length - 1];
-    if (last) res.connectors.push({ fromId: node.topic.id, toId: last.topic.id, points: [{ x: cx, y: rect.y + rect.height }, { x: cx, y: end }], shape: 'straight', axis: 'v' });
+    if (last) res.connectors.push({ fromId: node.topic.id, toId: last.topic.id, points: [{ x: cx, y: up ? rect.y : rect.y + rect.height }, { x: cx, y: end }], shape: 'straight', axis: 'v' });
     return placeRest(ctx, node, rect, cx, cy);
   }
   if (node.spec?.kind === 'timeline' && root) {

@@ -54,32 +54,9 @@ A converted XMind 8 file keeps tasks as extension `org.xmind.ui.taskInfo` with a
 ## XMind 8 themes
 `svg:fill: "$none$"` means no fill (ProjectTemplatex.xmind). A table (`spreadsheet`) can be a branch of a map; written without the `columns` extension (XMind 8), its column names are the labels of its cells, which XMind does not draw on the cells.
 
-## Structures XMind knows that we do not lay out
-`logic-chart.right|left` (alias?), `timeline.horizontal.up|down|rtl`, `timeline.sided.horizontal.rtl`, `timeline.vertical.btt`, `timeline.through.vertical.btt`, `timeline.through.symmetric.vertical(.btt)`, `tree.right|left.btt`, `tree.branch-aligned.left|right(.btt)`, `map.unbalanced.symmetric`, `map.floating(.clockwise|.anticlockwise)`, `treetable.righttitle|bottomtitle`, `grid.brainstorming.root`.
-
-## Theme (sheet.theme)
-Role keys (object with `id` + `properties`): `centralTopic, mainTopic, subTopic, calloutTopic, summaryTopic, floatingTopic,
-level3, importantTopic, minorTopic, expiredTopic, boundary, summary, relationship, map, zone` -> `Theme.roles`.
-Strings `skeletonThemeId`, `colorThemeId` mapped. Property values are always strings with units (`"30pt"`, `"3pt"`, `"inherited"`, `"#191959"`).
-Property names seen: `fo:font-family|size|weight|style|color|text-transform|text-decoration|text-align`, `svg:fill`, `svg:opacity`,
-`fill-pattern`, `line-width|color|pattern|class`, `border-line-color|width|pattern`, `shape-class`, `arrow-begin-class|end-class`,
-`alignment-by-level`, `multi-line-colors`, `color-list`, `line-tapered`.
-
-## Differences 26.02+ vs older (as far as the fixtures show)
-All three fixtures carry the same creator (re-saved by XMind 27), so no real pre-26.02 JSON was available. Observed within them:
-Zeitmanagement lacks `cache.json`, `activeSheetId`, `revisionId` on some sheets; Mediation still has an old `modifier` string
-("Vana 22.11...") – metadata is accumulated, not rewritten. Older ZEN JSON (`content.json` without placeholder `content.xml`) uses the
-same shape; it is handled by the same codec but untested.
-
-## Legacy XMind 8 XML (read only)
-Mapped: sheet `title`, topic `title`, `structure-class`, `branch="folded"`, `xlink:href`, `marker-refs`, `labels`, `notes/plain`,
-`img` (`src,width,height,align`), `children/topics[@type]`, `position`, `boundaries` (+ title), `summaries` (`topic-id`),
-`relationships` (`end1,end2,title`), `style-id` -> `styles.xml` `<style id><*-properties attr=.../>` -> `Style.properties` (attribute names verbatim).
-Dropped: rich HTML notes (plain kept), relationship control points (polar in XML), themes, extensions, `modified-by`/`timestamp`,
-unresolved style ids. Tested only with a self-made XML (no real XMind 8 sample on hand).
-
-## Unknown – needs sample files from XMind 27
-Zones contents, tasks (real key names for start/due/priority/progress; only `org.xmind.ui.task {status}` is known), callout topics (only the `children.callout` key is assumed), equations,
-file attachments / link previews / embeds, numbering key names, other structures' extension payloads, `legend`, watermark / dot-grid
-settings, image `width/height` keys, `lineEndPoints` semantics, how XMind treats `titleUnedited` after edits, whether it
-accepts a sheet with no `theme` (we write none for `createEmptyWorkbook`) and a `creator.name` other than "Vana".
+## Structures seen in XMind 27 (Strukturen-Test-2.xmind, screenshots)
+Drawn like their namesake: `logic-chart.right|left` (logic), `map.floating(.clockwise|.anticlockwise)` and `map.unbalanced.symmetric` (clockwise map).
+Own layouts: `tree.right|left.btt` and `timeline.vertical.btt` (head at the bottom, first branch nearest to it, deeper levels hang down), `tree.branch-aligned.right|left` (trunk along the head's edge, 47px from the branches, the sub-topic line runs down the middle of a branch; `right` has its branches on the left of the trunk), `treetable.righttitle` (title column at the right, 340px).
+Unknown to XMind itself (it draws a plain map): `timeline.horizontal.up|down|rtl`, `timeline.sided.horizontal.rtl`, `timeline.through.vertical.btt`, `timeline.through.symmetric.vertical(.btt)` (not yet seen as screenshots: `timeline.through.*`, `treetable.bottomtitle`).
+Not laid out: `grid.brainstorming.root` (grey cells, sub-topics as white boxes with a black shadow).
+Maps whose central topic uses `roundedElbow` lines (Projekt Werbung2.xmind): all main-topic lines leave one trunk through the centre of the central topic, drawn with the central topic's line width.

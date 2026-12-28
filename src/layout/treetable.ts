@@ -22,8 +22,12 @@ export const TREETABLE_IDS = ['org.xmind.ui.treetable.toptitle'];
  * title is a column as high as the table; the columns of the body are wider than under a top title.
  */
 export const TREETABLE_LEFT_IDS = ['org.xmind.ui.treetable'];
+/** The same table with the title column at the right (org.xmind.ui.treetable.righttitle, XMind 27 screenshot of Strukturen-Test-2.xmind). */
+export const TREETABLE_RIGHT_IDS = ['org.xmind.ui.treetable.righttitle'];
 const LEFT_TITLE_W = 420;
 const LEFT_COL_W = 360;
+/** With the title at the right (XMind 27 screenshot: columns about 2.5 rows wide, the title 7.4 rows) the table is compact. */
+const RIGHT_TITLE_W = 340;
 
 const DEFAULT_COL_W = 120;
 const MIN_ROW_H = 44;
@@ -56,7 +60,7 @@ interface Plan {
 }
 
 /** The cells right under a title that is the central topic are main topics; under a main topic they are subtopics. */
-function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = false): Plan {
+function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = false, right = false): Plan {
     const cells: Cell[] = [];
     let rowCount: number;
     let colCount = 0;
@@ -85,7 +89,7 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
       if (w !== undefined && !c.leaf) colW[c.col] = Math.max(colW[c.col] as number, w);
       else if (w !== undefined && c.col === colCount - 1) colW[c.col] = Math.max(colW[c.col] as number, w);
     }
-    for (let i = 0; i < colW.length; i++) if (!colW[i]) colW[i] = left ? LEFT_COL_W : DEFAULT_COL_W;
+    for (let i = 0; i < colW.length; i++) if (!colW[i]) colW[i] = left && !right ? LEFT_COL_W : DEFAULT_COL_W;
     const width = colW.reduce((a, b) => a + b, 0);
     const colX: number[] = [];
     let x = 0;
@@ -125,30 +129,30 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
       y += h;
     }
 
-    const title = ctx.measure(topic, 'central', { textWidth: Math.max(20, (left ? LEFT_TITLE_W : width) - CELL_INSET * 2) });
+    const title = ctx.measure(topic, 'central', { textWidth: Math.max(20, (left ? (right ? RIGHT_TITLE_W : LEFT_TITLE_W) : width) - CELL_INSET * 2) });
     // a left title is a column as high as the body (at least its own text)
     const titleH = left ? Math.max(MIN_TITLE_H, title.height, y) : Math.max(MIN_TITLE_H, title.height);
     return { cells, colCount, colW, colX, rowH, rowY, width, titleH, bodyH: y, span };
 }
 
-function makeEngine(ids: string[], left: boolean): LayoutEngine {
+function makeEngine(ids: string[], left: boolean, titleRight = false): LayoutEngine {
   return {
   ids,
   /** The whole table (title bar and body), so a parent structure can reserve the room. */
   size(ctx: LayoutContext, topic: Topic, role: TopicRole) {
-    const p = plan(ctx, topic, role, left);
-    return left ? { width: LEFT_TITLE_W + p.width, height: p.titleH } : { width: p.width, height: p.titleH + p.bodyH };
+    const p = plan(ctx, topic, role, left, titleRight);
+    return left ? { width: (titleRight ? RIGHT_TITLE_W : LEFT_TITLE_W) + p.width, height: p.titleH } : { width: p.width, height: p.titleH + p.bodyH };
   },
   /** `origin` is the centre of the whole table. */
   layout(ctx: LayoutContext, topic: Topic, origin: Point): void {
     const titleRole = ctx.result.topics.get(topic.id)?.role ?? 'central';
-    const { cells, colX, rowH, rowY, width, titleH, bodyH, span } = plan(ctx, topic, titleRole, left);
-    const tw = left ? LEFT_TITLE_W : 0;
+    const { cells, colX, rowH, rowY, width, titleH, bodyH, span } = plan(ctx, topic, titleRole, left, titleRight);
+    const tw = left ? (titleRight ? RIGHT_TITLE_W : LEFT_TITLE_W) : 0;
     const totalW = width + tw;
     const totalH = left ? titleH : titleH + bodyH;
     const x0 = origin.x - totalW / 2;
     const top = origin.y - totalH / 2;
-    const titleRect: Rect = left ? { x: x0, y: top, width: tw, height: titleH } : { x: x0, y: top, width, height: titleH };
+    const titleRect: Rect = left ? { x: titleRight ? x0 + width : x0, y: top, width: tw, height: titleH } : { x: x0, y: top, width, height: titleH };
     const placedRoot = ctx.result.topics.get(topic.id);
     if (placedRoot) {
       placedRoot.rect = titleRect;
@@ -166,7 +170,7 @@ function makeEngine(ids: string[], left: boolean): LayoutEngine {
     const lines: Rect[] = [];
     const owners: string[] = [];
     const body = left ? top : top + titleH;
-    const bodyX = x0 + tw;
+    const bodyX = titleRight ? x0 : x0 + tw;
     const parents = new Map<string, string>();
     const stack: Array<{ id: string; col: number }> = [{ id: topic.id, col: -1 }];
     for (const c of cells) {
@@ -216,3 +220,4 @@ function makeEngine(ids: string[], left: boolean): LayoutEngine {
 
 export const treetableEngine: LayoutEngine = makeEngine(TREETABLE_IDS, false);
 export const treetableLeftEngine: LayoutEngine = makeEngine(TREETABLE_LEFT_IDS, true);
+export const treetableRightEngine: LayoutEngine = makeEngine(TREETABLE_RIGHT_IDS, true, true);

@@ -32,7 +32,7 @@ describe('every structure', () => {
       } else if (s.id.includes('fishbone')) {
         // a line per child plus the spine of the head
         expect(r.connectors).toHaveLength(11);
-      } else if (s.id === 'org.xmind.ui.timeline.vertical') {
+      } else if (s.id === 'org.xmind.ui.timeline.vertical' || s.id === 'org.xmind.ui.timeline.vertical.btt') {
         // a line per child plus the axis
         expect(r.connectors).toHaveLength(11);
       } else if (s.id.includes('timeline.sided.horizontal')) {
@@ -49,7 +49,7 @@ describe('every structure', () => {
         if (!p.parentId) continue;
         const par = get(r, p.parentId);
         // the free timeline was measured on XMind: its stages sit 16px beside the axis
-        if (s.id.includes('tree') || s.id === 'org.xmind.ui.timeline.vertical' || s.id === 'org.xmind.ui.timeline.horizontal') continue;
+        if (s.id.includes('tree') || s.id.startsWith('org.xmind.ui.timeline.vertical') || s.id === 'org.xmind.ui.timeline.horizontal') continue;
         const dx = Math.max(p.rect.x - (par.rect.x + par.rect.width), par.rect.x - (p.rect.x + p.rect.width));
         const dy = Math.max(p.rect.y - (par.rect.y + par.rect.height), par.rect.y - (p.rect.y + p.rect.height));
         expect(Math.max(dx, dy)).toBeGreaterThanOrEqual(options.hGap - 0.001);
@@ -288,5 +288,37 @@ describe('effectiveStructure', () => {
     expect(effectiveStructure(own, 'b')).toBe('org.xmind.ui.logic.left');
     const none = sheetOf(T('root', [T('a')]));
     expect(effectiveStructure(none, 'a')).toBe('org.xmind.ui.map.unbalanced');
+  });
+});
+
+describe('XMind 27 structures seen in Strukturen-Test-2.xmind', () => {
+  const kids = (): ReturnType<typeof T>[] => [T('a', [T('a1')]), T('b'), T('c')];
+  const layout = (id: string) => layoutSheetWithWarnings(sheetOf(T('Root', kids(), { structureClass: `org.xmind.ui.${id}` })), options);
+
+  it('knows the aliases without warnings', () => {
+    for (const id of ['logic-chart.right', 'logic-chart.left', 'map.floating', 'map.unbalanced.symmetric', 'treetable.righttitle']) expect(layout(id).warnings).toEqual([]);
+  });
+
+  it('puts the first branch of tree.right.btt nearest the head, the others above it', () => {
+    const { result } = layout('tree.right.btt');
+    const y = (id: string) => result.topics.get(id)!.rect.y;
+    expect(y('a')).toBeLessThan(y('Root'));
+    expect(y('b')).toBeLessThan(y('a'));
+    expect(y('c')).toBeLessThan(y('b'));
+    // its sub-topic still hangs below it
+    expect(y('a1')).toBeGreaterThan(y('a'));
+  });
+
+  it('alternates the stages of timeline.vertical.btt around an axis that goes up', () => {
+    const { result } = layout('timeline.vertical.btt');
+    const x = (id: string) => result.topics.get(id)!.rect.x;
+    expect(x('a')).toBeGreaterThan(x('Root') + 1);
+    expect(x('b') + result.topics.get('b')!.rect.width).toBeLessThanOrEqual(x('Root') + result.topics.get('Root')!.rect.width / 2 + 1);
+    expect(result.topics.get('c')!.rect.y).toBeLessThan(result.topics.get('a')!.rect.y);
+  });
+
+  it('puts the title of treetable.righttitle at the right of the cells', () => {
+    const { result } = layout('treetable.righttitle');
+    expect(result.topics.get('Root')!.rect.x).toBeGreaterThan(result.topics.get('a')!.rect.x);
   });
 });
