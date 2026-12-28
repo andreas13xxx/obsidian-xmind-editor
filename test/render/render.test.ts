@@ -21,7 +21,7 @@ function build() {
     href: 'https://example.com',
     customWidth: 160,
   });
-  const rich = createTopic('Bold red', { titleSpans: [{ text: 'Bold ', style: { 'fo:font-weight': 'bold' } }, { text: 'red', style: { 'fo:color': '#ff0000' } }], task: { progress: 0.5, extra: {} } });
+  const rich = createTopic('Bold red', { titleSpans: [{ text: 'Bold ', style: { 'fo:font-weight': 'bold' } }, { text: 'red', style: { 'fo:color': '#ff0000' } }], task: { progress: 0.5, priority: 3, extra: {} } });
   const withImg = createTopic('Pic', { image: { src: 'xap:resources/a.png', extra: {} } });
   const folded = createTopic('Folded', { folded: true });
   folded.children.attached.push(createTopic('hidden'));
@@ -72,7 +72,7 @@ describe('SheetRenderer', () => {
     const markers = [...svg.querySelectorAll(`[data-topic-id="${ids.child.id}"] .mw-marker`)];
     expect(markers).toHaveLength(5);
     expect(svg.querySelector('[data-marker-id="totally-unknown"] title')?.textContent).toBe('totally-unknown');
-    expect(svg.querySelectorAll(`[data-topic-id="${ids.rich.id}"] .mw-marker`)).toHaveLength(1); // task.progress
+    expect(svg.querySelectorAll(`[data-topic-id="${ids.rich.id}"] .mw-marker`)).toHaveLength(1); // planned task: its priority badge (XMind 27)
     expect(svg.querySelectorAll(`[data-topic-id="${ids.child.id}"] .mw-label`)).toHaveLength(2);
     expect(svg.querySelector(`[data-topic-id="${ids.child.id}"] [data-indicator="note"]`)).not.toBeNull();
     expect(svg.querySelector(`[data-topic-id="${ids.child.id}"] [data-indicator="link"]`)).not.toBeNull();

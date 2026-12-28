@@ -138,6 +138,71 @@ function lineAttrs(e: Element, color: string, width: number, pattern: LinePatter
 
 const patternOf = parseLinePattern;
 
+/** XMind 27's priority colours of planned tasks, P1 to P9 (tasks.xmind screenshot). */
+const TASK_PRIORITY = ['#f0442f', '#f5862a', '#f2c200', '#59b82c', '#2fb7cf', '#1f88f0', '#6153e8', '#9c3ecf', '#e04a95'];
+
+/** "P2" in a round badge in the priority's colour. */
+function drawPriorityBadge(doc: Document, m: { x: number; y: number; size: number }, priority: number, family: string): SVGGElement {
+  const g = el(doc, 'g', { class: 'mw-marker mw-task-priority', 'data-priority': priority });
+  const r = m.size / 2;
+  const c = el(doc, 'circle', { cx: m.x + r, cy: m.y + r, r: r - 0.5, stroke: '#ffffff', 'stroke-width': 1 });
+  paint(c, 'fill', TASK_PRIORITY[Math.max(0, Math.min(8, priority - 1))] ?? '#999999');
+  const t = el(doc, 'text', { x: m.x + r, y: m.y + r + m.size * 0.18, 'text-anchor': 'middle', 'font-size': +(m.size * 0.5).toFixed(2), 'font-weight': 700, 'font-family': family });
+  paint(t, 'fill', '#ffffff');
+  t.textContent = `P${priority}`;
+  g.append(c, t);
+  return g;
+}
+
+/** Progress bar, dotted line, dates with the days pill, and assignee chips of a planned task (XMind 27). */
+function drawTaskCard(doc: Document, card: NonNullable<ReturnType<typeof layoutContent>['task']>, style: ResolvedStyle, palette: Palette): SVGGElement {
+  const g = el(doc, 'g', { class: 'mw-task-card' });
+  const ink = style.textColor;
+  const dark = isDarkColor(style.fill ?? palette.bg);
+  const track = dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.08)';
+  const fillBar = dark ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.35)';
+  const text = (x: number, y: number, s: string, anchor: string): SVGElement => {
+    const t = el(doc, 'text', { x, y, 'text-anchor': anchor, 'font-size': card.size, 'font-family': style.fontFamily });
+    paint(t, 'fill', ink);
+    t.textContent = s;
+    return t;
+  };
+  if (card.bar) {
+    const b = card.bar;
+    const h = Math.max(3, card.size * 0.4);
+    const tr = el(doc, 'rect', { x: b.x, y: b.y - h / 2, width: Math.max(0, b.width), height: h, rx: h / 2 });
+    paint(tr, 'fill', track);
+    g.appendChild(tr);
+    if (b.progress > 0) {
+      const f = el(doc, 'rect', { x: b.x, y: b.y - h / 2, width: Math.max(h, b.width * b.progress), height: h, rx: h / 2 });
+      paint(f, 'fill', fillBar);
+      g.appendChild(f);
+    }
+    g.appendChild(text(b.labelX, b.y + card.size * 0.35, b.label, 'end'));
+  }
+  if (card.separatorY !== undefined) {
+    const l = el(doc, 'path', { d: `M${card.left} ${card.separatorY}H${card.right}`, 'stroke-width': 1, 'stroke-dasharray': '2 2', fill: 'none' });
+    paint(l, 'stroke', track);
+    g.appendChild(l);
+  }
+  if (card.dates) {
+    const d = card.dates;
+    g.appendChild(text(d.x, d.y, d.text, 'start'));
+    const p = el(doc, 'rect', { x: d.pill.x, y: d.pill.y, width: d.pill.width, height: d.pill.height, rx: d.pill.height / 2 });
+    paint(p, 'fill', track);
+    g.appendChild(p);
+    g.appendChild(text(d.pill.x + d.pill.width / 2, d.y, d.pill.text, 'middle'));
+  }
+  for (const a of card.people) {
+    const p = el(doc, 'rect', { x: a.x, y: a.y, width: a.width, height: a.height, rx: a.height / 2 });
+    paint(p, 'fill', track);
+    const av = el(doc, 'circle', { cx: a.x + a.height / 2, cy: a.y + a.height / 2, r: a.height * 0.32 });
+    paint(av, 'fill', fillBar);
+    g.append(p, av, text(a.x + a.height + card.size * 0.2, a.y + a.height / 2 + card.size * 0.35, a.text, 'start'));
+  }
+  return g;
+}
+
 /** Task status box: empty when todo, filled with a check mark when done. */
 function drawCheckbox(doc: Document, m: { x: number; y: number; size: number }, box: { shape: 'circle' | 'square'; done: boolean }, color: string, bg: string): SVGGElement {
   const g = el(doc, 'g', { class: `mw-marker mw-task-${box.done ? 'done' : 'todo'}`, 'data-task-shape': box.shape });
@@ -289,6 +354,10 @@ function drawTopic(ctx: DrawCtx, pt: PlacedTopic): SVGGElement {
   }
 
   for (const m of content.markers) {
+    if (m.priorityBadge !== undefined) {
+      inner.appendChild(drawPriorityBadge(doc, m, m.priorityBadge, style.fontFamily));
+      continue;
+    }
     if (m.checkbox) {
       inner.appendChild(drawCheckbox(doc, m, m.checkbox, style.textColor, env.index.map['svg:fill'] ?? env.palette.bg));
       continue;
@@ -333,6 +402,8 @@ function drawTopic(ctx: DrawCtx, pt: PlacedTopic): SVGGElement {
     if (title && ind.spec.title) title.textContent = ind.spec.title;
     inner.appendChild(ig);
   }
+
+  if (content.task) inner.appendChild(drawTaskCard(doc, content.task, style, env.palette));
 
   for (const c of content.chips) {
     const chip = el(doc, 'g', { class: 'mw-label' });

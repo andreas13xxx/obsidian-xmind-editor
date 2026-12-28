@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { createTopic } from '../../src/model/types';
+import { isPlannedTask, plannedTaskOf } from '../../src/model/task';
+
+const DAY = 86400000;
+const D = (iso: string): number => Date.parse(`${iso}T00:00:00Z`);
+const task = (title: string, from: string, days: number, progress = 0, kids: ReturnType<typeof createTopic>[] = []) => {
+  const t = createTopic(title, { id: title, task: { progress, priority: 2, extra: { start: D(from), due: D(from) + days * DAY - 1, duration: days * DAY } } });
+  t.children.attached = kids;
+  return t;
+};
+
+describe('planned tasks (XMind 27, tasks.xmind)', () => {
+  it('tells a planned task from a check-box task', () => {
+    expect(isPlannedTask(task('a', '2027-02-01', 3))).toBe(true);
+    expect(isPlannedTask(createTopic('b', { task: { status: 'todo', extra: {} } }))).toBe(false);
+  });
+
+  it('a summary task spans its sub-tasks and shows the mean of their progress', () => {
+    const p = task('Projekt', '2027-01-01', 99, 0, [
+      task('Planung', '2027-02-01', 5, 0, [task('a', '2027-02-01', 3), task('b', '2027-02-04', 2)]),
+      task('Bau', '2027-02-08', 10, 0, [task('c', '2027-02-08', 5, 0.5), task('d', '2027-02-15', 3)]),
+      task('Abschluss', '2027-02-18', 1, 0, [task('m', '2027-02-18', 0)]),
+    ]);
+    const s = plannedTaskOf(p)!;
+    expect(Math.round(s.progress * 100)).toBe(8);
+    expect(s.start).toBe(D('2027-02-01'));
+    expect(s.days).toBe(17);
+    expect(plannedTaskOf(p.children.attached[1]!)!.progress).toBe(0.25);
+  });
+
+  it('a milestone of 0 days counts as one day', () => {
+    expect(plannedTaskOf(task('m', '2027-02-18', 0))!.days).toBe(1);
+  });
+});
