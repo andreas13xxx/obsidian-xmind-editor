@@ -151,3 +151,15 @@ describe('XMind 27 colour themes (no skeleton)', () => {
     expect(resolveTopicStyle(wb, sheet, root, 'central', false).fontWeight).toBe('bold');
   });
 });
+
+describe('XMind colour theme presets', () => {
+  it('lists the ten colourful and nine classic themes of XMind 27 in its order', async () => {
+    const { XMIND_COLOR_THEMES } = await import('../../src/features/xmind-color-themes');
+    expect(XMIND_COLOR_THEMES.filter((x) => !x.classic).map((x) => x.labelDe)).toEqual(['Dämmerung', 'Regenbogen', 'Energie', 'Tanzen', 'Code', 'Kimono', 'Inseln', 'Rosen', 'Minze', 'Grüner Tee']);
+    expect(XMIND_COLOR_THEMES.filter((x) => x.classic).map((x) => x.labelDe)).toEqual(['Konstanz', 'Sahne', 'Blumen', 'Koralle', 'Herrlich', 'Champagner', 'Parfüm', 'ZEN', 'Groove']);
+    for (const x of XMIND_COLOR_THEMES) {
+      expect(x.theme.colorThemeId).toBe(x.theme.id);
+      expect(x.theme.roles['map']?.properties['svg:fill']).toMatch(/^#[0-9a-f]{6}/i);
+    }
+  });
+});

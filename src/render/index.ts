@@ -1,7 +1,7 @@
 import { SPREADSHEET_ID, spreadsheetColumns } from '../layout/spreadsheet';
 import type { ConnectorShape, LayoutResult, MeasureFn, MeasureOpts, PlacedTopic, Rect, Size, TopicRole } from '../layout/types';
 import type { Point, Sheet, StyleProps, Topic, Workbook } from '../model/types';
-import { hasTopicTheme } from '../model/types';
+import { hasSkeleton, hasTopicTheme } from '../model/types';
 import { type TextWidthFn, DEFAULT_IMAGE, ICON, imageFit, layoutContent } from './content';
 import { LEGEND_HEAD, LEGEND_ROW, LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
 import { drawIcon, indicatorIcon, markerIcon, progressIcon } from './icons';
@@ -419,7 +419,7 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   // tree.branch-aligned.*.btt without a theme)
   if (!c.fixed && c.shape === 'elbow' && c.points.length === 3) {
     if (override === 'rounded-elbow') shape = 'rounded-elbow';
-    else if (override === 'curve' && !hasTopicTheme(ctx.env.theme)) shape = 'arc';
+    else if (override === 'curve' && !hasSkeleton(ctx.env.theme)) shape = 'arc';
   }
   // "bight" leaves from the middle of the side, not from the fan start of the plain curve
   if (tangent && lineClass?.toLowerCase() === 'bight' && parent) {

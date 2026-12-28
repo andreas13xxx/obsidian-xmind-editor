@@ -1,7 +1,7 @@
 /** Public entry of the layout layer. */
 import type { Rect } from './types';
 import type { Sheet, Topic } from '../model/types';
-import { hasTopicTheme } from '../model/types';
+import { hasSkeleton } from '../model/types';
 import { pathOf } from '../model/tree';
 import { LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
 import { BUILTIN_ENGINES, STRUCTURE_DEFS } from './engines';
@@ -151,7 +151,8 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
   const ctx = newContext({ ...options, structureDefaults: defaults });
   if (fixed) ctx.levelFixed = fixed;
   if (foldsRoot(sheet)) ctx.orgRootGap = 50;
-  if (!hasTopicTheme(sheet.theme)) ctx.freeArcs = true;
+  // XMind's default skeleton (no theme, or a colour theme) arcs the stages of a vertical timeline
+  if (!hasSkeleton(sheet.theme)) ctx.freeArcs = true;
   const root = sheet.rootTopic;
   const rootEngine = ctx.engineFor(root, defaults?.centralTopic ?? DEFAULT_STRUCTURE);
   const rootSpec = flowSpec(rootEngine);

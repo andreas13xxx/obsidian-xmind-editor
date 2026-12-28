@@ -663,11 +663,16 @@ export class MindMapView extends FileView {
         if (target) this.exec(() => setObjectStyle(this.sheetId, target, patch));
       },
       theme: {
-        current: this.currentSheet().theme?.id ?? '',
+        // a theme XMind saved has no id of its own, only the colour theme it came from
+        current: this.currentSheet().theme?.id ?? this.currentSheet().theme?.colorThemeId ?? '',
         options: [
           { id: '', label: t('style.reset') },
-          ...(this.currentSheet().theme && !THEME_PRESETS.some((p) => p.theme.id === this.currentSheet().theme?.id) ? [{ id: this.currentSheet().theme?.id ?? 'file', label: t('sidebar.theme.file') }] : []),
-          ...THEME_PRESETS.map((p) => ({ id: p.theme.id ?? p.id, label: p.label })),
+          ...((): Array<{ id: string; label: string }> => {
+            const th = this.currentSheet().theme;
+            const key = th?.id ?? th?.colorThemeId;
+            return th && !THEME_PRESETS.some((p) => p.theme.id === key) ? [{ id: key ?? 'file', label: t('sidebar.theme.file') }] : [];
+          })(),
+          ...THEME_PRESETS.map((p) => ({ id: p.theme.id ?? p.id, label: getLang() === 'de' ? (p.labelDe ?? p.label) : p.label })),
         ],
         set: (id) => {
           const preset = THEME_PRESETS.find((p) => p.theme.id === id);
@@ -686,11 +691,13 @@ export class MindMapView extends FileView {
           const v = this.currentSheet().theme?.roles['map']?.properties['multi-line-colors'];
           return typeof v === 'string' && v !== 'none' && v.trim() !== '';
         })(),
-        // switching on takes the theme's own palette (`color-list`, which XMind themes carry beside the branch colours),
-        // else XMind's rainbow colours
+        // switching on takes the branch colours of the preset or XMind colour theme the sheet's theme came from (its
+        // `color-list` is a different palette in XMind's themes), else XMind's rainbow colours
         setRainbow: (on) => {
-          const list = this.currentSheet().theme?.roles['map']?.properties['color-list'];
-          const colors = typeof list === 'string' && list.trim() && list !== 'none' ? list : RAINBOW;
+          const th = this.currentSheet().theme;
+          const key = th?.id ?? th?.colorThemeId;
+          const own = THEME_PRESETS.find((p) => p.theme.id === key)?.theme.roles['map']?.properties['multi-line-colors'];
+          const colors = typeof own === 'string' && own.trim() && own !== 'none' ? own : RAINBOW;
           this.exec(() => setMapProp(this.sheetId, 'multi-line-colors', on ? colors : 'none'));
         },
         tapered: this.currentSheet().theme?.roles['map']?.properties['line-tapered'] === 'tapered',
