@@ -75,6 +75,8 @@ export interface Connector {
   axis?: 'h' | 'v';
   /** Drawn as given: the branch form of the file does not replace the shape (timeline axis and arrows). */
   fixed?: boolean;
+  /** Stage of a vertical timeline: with rounded elbows the line leaves the axis this far (signed, in y) from the stage and arcs into it, as XMind draws it. */
+  join?: number;
   /** A dot at the first point and an arrow head at the last one (timeline stops). */
   marks?: boolean;
 }

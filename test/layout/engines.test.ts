@@ -371,3 +371,12 @@ describe('grid.brainstorming.root', () => {
     expect(overlappingPairs(l)).toEqual([]);
   });
 });
+
+describe('treetable.bottomtitle', () => {
+  it('puts the title bar under the table and right-aligns the leaves', () => {
+    const r = layoutSheet(sheetOf(tree('org.xmind.ui.treetable.bottomtitle')), options);
+    expect(get(r, 'root').rect.y).toBeGreaterThan(get(r, 'd').rect.y);
+    expect(get(r, 'a1').textAlign).toBe('right');
+    expect(get(r, 'a').textAlign).toBeUndefined();
+  });
+});

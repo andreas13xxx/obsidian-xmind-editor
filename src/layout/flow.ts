@@ -348,7 +348,7 @@ export function build(
         else if (!node.stop) columnOf(node, node.kids, 'right', hGap, vGap);
         break;
       case 'timeline':
-        if (isHead(node)) (spec.free ? timelineFreeOf : timelineOf)(node);
+        if (isHead(node)) (spec.free ? () => timelineFreeOf(node, (ctx as Partial<InternalContext>).freeArcs === true) : () => timelineOf(node))();
         else columnOf(node, node.kids, node.side === 'left' ? 'left' : 'right', hGap, vGap);
         break;
     }
@@ -561,12 +561,14 @@ function alignFirstKid(k: Node): void {
 const FREE_AXIS_GAP = 16;
 const FREE_BLOCK_GAP = 15;
 const FREE_STEP = 1.3;
+/** How far from a stage the arc of its line starts on the axis (XMind 27 screenshot of timeline.vertical.btt: about 25px of radius). Without a theme the stages sit that far from the axis. */
+const FREE_ARC = 50;
 
 /**
  * Vertical timeline with free stages (Englisch Sprechfertigkeit.xmind, measured on its XMind screenshot): the stages
  * alternate right/left of the axis, 16px from it; each side is stacked on its own with about 15px between blocks.
  */
-function timelineFreeOf(node: Node): void {
+function timelineFreeOf(node: Node, arcs: boolean): void {
   const up = node.spec?.up === true;
   const start = node.h / 2 + FREE_BLOCK_GAP;
   const cursor = { right: start, left: start };
@@ -580,7 +582,8 @@ function timelineFreeOf(node: Node): void {
     k.ry = up ? Math.min(-(cursor[c] + k.ext.b), prevY - k.h * FREE_STEP) : Math.max(cursor[c] + k.ext.t, prevY + k.h * FREE_STEP);
     prevY = k.ry;
     cursor[c] = up ? -k.ry + k.ext.t + FREE_BLOCK_GAP : k.ry + k.ext.b + FREE_BLOCK_GAP;
-    k.rx = right ? FREE_AXIS_GAP + k.ext.l : -(FREE_AXIS_GAP + k.ext.r);
+    const gap = arcs ? FREE_ARC : FREE_AXIS_GAP;
+    k.rx = right ? gap + k.ext.l : -(gap + k.ext.r);
     grow(node.ext, k.rx - k.ext.l, k.rx + k.ext.r, k.ry - k.ext.t, k.ry + k.ext.b);
   }
 }
@@ -930,7 +933,10 @@ function placeNode(ctx: LayoutContext, node: Node, cx: number, cy: number, paren
       const my = kr.y + kr.height / 2;
       end = up ? Math.min(end, my) : Math.max(end, my);
       const right = k.side !== 'left';
-      res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx, y: my }, { x: right ? kr.x : kr.x + kr.width, y: my }], shape: 'straight', axis: 'h' });
+      // the arc leaves the axis up to FREE_ARC from the stage, but not inside the head
+      const reach = up ? rect.y - my : my - (rect.y + rect.height);
+      const join = (ctx as Partial<InternalContext>).freeArcs ? Math.min(FREE_ARC, Math.max(0, reach)) : 0;
+      res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx, y: my }, { x: right ? kr.x : kr.x + kr.width, y: my }], shape: 'straight', axis: 'h', join: up ? join : -join });
     }
     const last = node.kids[node.kids.length - 1];
     if (last) res.connectors.push({ fromId: node.topic.id, toId: last.topic.id, points: [{ x: cx, y: up ? rect.y : rect.y + rect.height }, { x: cx, y: end }], shape: 'straight', axis: 'v' });

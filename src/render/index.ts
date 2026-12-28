@@ -394,6 +394,13 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
       tangent = undefined;
     } else points = [a, b];
   }
+  // stages of a vertical timeline: with rounded elbows the line arcs from the axis into the stage (XMind 27)
+  if (c.join && (override === 'rounded-elbow' || override === 'curve' || override === undefined) && !c.marks) {
+    const a = points[0] as Point;
+    const b = points[points.length - 1] as Point;
+    points = [{ x: a.x, y: a.y + c.join }, a, b];
+    shape = 'arc';
+  }
   // "bight" leaves from the middle of the side, not from the fan start of the plain curve
   if (tangent && lineClass?.toLowerCase() === 'bight' && parent) {
     const pr = parent.rect;

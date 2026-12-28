@@ -555,7 +555,9 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   const linePattern = patternRaw.includes('dot') && !patternRaw.includes('dash') ? 'dotted' : patternRaw.includes('dash') ? 'dashed' : 'solid';
 
   // ---- shape and border
-  const shape = shapeKind(get('shape-class')) ?? 'roundedRect';
+  // brainstorming grid: below the shadow cards (depth 2) the sub-topics are plain text on an underline (XMind 27 screenshot)
+  const inBrainstorm = role === 'sub' && (env.index.depth.get(topic.id) ?? 0) >= 3 && rootOf(env, topic)?.structureClass === 'org.xmind.ui.grid.brainstorming.root';
+  const shape = shapeKind(get('shape-class')) ?? (inBrainstorm ? 'underline' : 'roundedRect');
   const underlined = shape === 'underline' || shape === 'doubleUnderline';
   const bwRaw = get('border-line-width');
   const bcRaw = get('border-line-color');

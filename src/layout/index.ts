@@ -7,7 +7,7 @@ import { BUILTIN_ENGINES, STRUCTURE_DEFS } from './engines';
 import { gridEngine } from './grid';
 import { brainstormEngine } from './brainstorm';
 import { spreadsheetEngine } from './spreadsheet';
-import { treetableEngine, treetableLeftEngine, treetableRightEngine } from './treetable';
+import { treetableEngine, treetableLeftEngine, treetableRightEngine, treetableBottomEngine } from './treetable';
 import { build, flowSpec, place } from './flow';
 import { DEFAULT_STRUCTURE, getEngine, newContext, registerEngine } from './registry';
 import type { FlowSpec, InternalContext } from './registry';
@@ -24,6 +24,7 @@ registerEngine(brainstormEngine);
 registerEngine(treetableEngine);
 registerEngine(treetableLeftEngine);
 registerEngine(treetableRightEngine);
+registerEngine(treetableBottomEngine);
 
 export const DEFAULT_LAYOUT_OPTIONS: Omit<LayoutOptions, 'measure'> = { hGap: 40, vGap: 12 };
 
@@ -127,6 +128,7 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
   const ctx = newContext({ ...options, structureDefaults: defaults });
   if (fixed) ctx.levelFixed = fixed;
   if (foldsRoot(sheet)) ctx.orgRootGap = 50;
+  if (!sheet.theme) ctx.freeArcs = true;
   const root = sheet.rootTopic;
   const rootEngine = ctx.engineFor(root, defaults?.centralTopic ?? DEFAULT_STRUCTURE);
   const rootSpec = flowSpec(rootEngine);

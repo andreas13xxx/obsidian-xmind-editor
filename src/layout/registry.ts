@@ -38,6 +38,8 @@ export interface InternalContext extends LayoutContext {
   levelFixed?: Map<string, number>;
   /** Extra space between the central topic of an org chart and its main topics (the theme draws a diagonal "fold" there). */
   orgRootGap?: number;
+  /** Sheet without a theme: the lines to the stages of a vertical timeline arc in from the axis, so the stages keep more room from it. */
+  freeArcs?: boolean;
 }
 
 export const DEFAULT_STRUCTURE = 'org.xmind.ui.map.unbalanced';

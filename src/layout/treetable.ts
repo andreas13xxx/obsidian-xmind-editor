@@ -24,6 +24,12 @@ export const TREETABLE_IDS = ['org.xmind.ui.treetable.toptitle'];
 export const TREETABLE_LEFT_IDS = ['org.xmind.ui.treetable'];
 /** The same table with the title column at the right (org.xmind.ui.treetable.righttitle, XMind 27 screenshot of Strukturen-Test-2.xmind). */
 export const TREETABLE_RIGHT_IDS = ['org.xmind.ui.treetable.righttitle'];
+/** The title as a bar under the table (org.xmind.ui.treetable.bottomtitle, XMind 27 screenshot): leaves are right-aligned. The screenshot is zoomed about 1.2 (its text is 1.2 times ours): rows 60px, the first column 175px, the others 137px, the bar 146px. */
+export const TREETABLE_BOTTOM_IDS = ['org.xmind.ui.treetable.bottomtitle'];
+const BOTTOM_FIRST_COL_W = 175;
+const BOTTOM_COL_W = 137;
+const BOTTOM_ROW_H = 60;
+const BOTTOM_TITLE_H = 146;
 const LEFT_TITLE_W = 420;
 const LEFT_COL_W = 360;
 /** With the title at the right (XMind 27 screenshot: columns about 2.5 rows wide, the title 7.4 rows) the table is compact. */
@@ -60,7 +66,7 @@ interface Plan {
 }
 
 /** The cells right under a title that is the central topic are main topics; under a main topic they are subtopics. */
-function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = false, right = false): Plan {
+function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = false, right = false, bottom = false): Plan {
     const cells: Cell[] = [];
     let rowCount: number;
     let colCount = 0;
@@ -89,7 +95,7 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
       if (w !== undefined && !c.leaf) colW[c.col] = Math.max(colW[c.col] as number, w);
       else if (w !== undefined && c.col === colCount - 1) colW[c.col] = Math.max(colW[c.col] as number, w);
     }
-    for (let i = 0; i < colW.length; i++) if (!colW[i]) colW[i] = left && !right ? LEFT_COL_W : DEFAULT_COL_W;
+    for (let i = 0; i < colW.length; i++) if (!colW[i]) colW[i] = bottom ? (i === 0 ? BOTTOM_FIRST_COL_W : BOTTOM_COL_W) : left && !right ? LEFT_COL_W : DEFAULT_COL_W;
     const width = colW.reduce((a, b) => a + b, 0);
     const colX: number[] = [];
     let x = 0;
@@ -105,7 +111,7 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
     };
 
     // row heights
-    const rowH: number[] = Array.from({ length: rowCount }, () => MIN_ROW_H);
+    const rowH: number[] = Array.from({ length: rowCount }, () => (bottom ? BOTTOM_ROW_H : MIN_ROW_H));
     const heights = new Map<string, number>();
     for (const c of cells) {
       const role = c.col === 0 && titleRole === 'central' ? 'main' : 'sub';
@@ -131,28 +137,28 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
 
     const title = ctx.measure(topic, 'central', { textWidth: Math.max(20, (left ? (right ? RIGHT_TITLE_W : LEFT_TITLE_W) : width) - CELL_INSET * 2) });
     // a left title is a column as high as the body (at least its own text)
-    const titleH = left ? Math.max(MIN_TITLE_H, title.height, y) : Math.max(MIN_TITLE_H, title.height);
+    const titleH = left ? Math.max(MIN_TITLE_H, title.height, y) : Math.max(bottom ? BOTTOM_TITLE_H : MIN_TITLE_H, title.height);
     return { cells, colCount, colW, colX, rowH, rowY, width, titleH, bodyH: y, span };
 }
 
-function makeEngine(ids: string[], left: boolean, titleRight = false): LayoutEngine {
+function makeEngine(ids: string[], left: boolean, titleRight = false, bottom = false): LayoutEngine {
   return {
   ids,
   /** The whole table (title bar and body), so a parent structure can reserve the room. */
   size(ctx: LayoutContext, topic: Topic, role: TopicRole) {
-    const p = plan(ctx, topic, role, left, titleRight);
+    const p = plan(ctx, topic, role, left, titleRight, bottom);
     return left ? { width: (titleRight ? RIGHT_TITLE_W : LEFT_TITLE_W) + p.width, height: p.titleH } : { width: p.width, height: p.titleH + p.bodyH };
   },
   /** `origin` is the centre of the whole table. */
   layout(ctx: LayoutContext, topic: Topic, origin: Point): void {
     const titleRole = ctx.result.topics.get(topic.id)?.role ?? 'central';
-    const { cells, colX, rowH, rowY, width, titleH, bodyH, span } = plan(ctx, topic, titleRole, left, titleRight);
+    const { cells, colX, rowH, rowY, width, titleH, bodyH, span } = plan(ctx, topic, titleRole, left, titleRight, bottom);
     const tw = left ? (titleRight ? RIGHT_TITLE_W : LEFT_TITLE_W) : 0;
     const totalW = width + tw;
     const totalH = left ? titleH : titleH + bodyH;
     const x0 = origin.x - totalW / 2;
     const top = origin.y - totalH / 2;
-    const titleRect: Rect = left ? { x: titleRight ? x0 + width : x0, y: top, width: tw, height: titleH } : { x: x0, y: top, width, height: titleH };
+    const titleRect: Rect = left ? { x: titleRight ? x0 + width : x0, y: top, width: tw, height: titleH } : { x: x0, y: bottom ? top + bodyH : top, width, height: titleH };
     const placedRoot = ctx.result.topics.get(topic.id);
     if (placedRoot) {
       placedRoot.rect = titleRect;
@@ -169,7 +175,7 @@ function makeEngine(ids: string[], left: boolean, titleRight = false): LayoutEng
     }
     const lines: Rect[] = [];
     const owners: string[] = [];
-    const body = left ? top : top + titleH;
+    const body = left || bottom ? top : top + titleH;
     const bodyX = titleRight ? x0 : x0 + tw;
     const parents = new Map<string, string>();
     const stack: Array<{ id: string; col: number }> = [{ id: topic.id, col: -1 }];
@@ -196,7 +202,7 @@ function makeEngine(ids: string[], left: boolean, titleRight = false): LayoutEng
         alignStart: true,
         textInset: CELL_INSET,
         inGrid: true,
-        ...(left && c.leaf && { textAlign: 'right' as const }),
+        ...((left || bottom) && c.leaf && { textAlign: 'right' as const }),
       });
     }
     const tableRect: Rect = { x: x0, y: top, width: totalW, height: totalH };
@@ -221,3 +227,4 @@ function makeEngine(ids: string[], left: boolean, titleRight = false): LayoutEng
 export const treetableEngine: LayoutEngine = makeEngine(TREETABLE_IDS, false);
 export const treetableLeftEngine: LayoutEngine = makeEngine(TREETABLE_LEFT_IDS, true);
 export const treetableRightEngine: LayoutEngine = makeEngine(TREETABLE_RIGHT_IDS, true, true);
+export const treetableBottomEngine: LayoutEngine = makeEngine(TREETABLE_BOTTOM_IDS, false, false, true);
