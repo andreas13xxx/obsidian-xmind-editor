@@ -1,4 +1,4 @@
-import { Notice, moment } from 'obsidian';
+import { Notice, getLanguage, moment } from 'obsidian';
 import type { Plugin } from 'obsidian';
 import { detectLang, getLang, setLang, t } from '../i18n';
 import { COMMAND_DEFS, Keymap, commandLabel } from './deps';
@@ -25,7 +25,7 @@ export async function setupPlugin(plugin: Plugin): Promise<void> {
   setLang(
     detectLang({
       momentLocale: typeof moment?.locale === 'function' ? moment.locale() : undefined,
-      stored: window.localStorage?.getItem('language'),
+      stored: getLanguage(),
       navigatorLanguage: navigator.language,
     }),
   );
