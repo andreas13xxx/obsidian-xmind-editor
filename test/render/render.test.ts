@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createSheetRenderer, exportSvg } from '../../src/render';
 import type { LayoutResult } from '../../src/layout/types';
 import { createTopic } from '../../src/model/types';
 import { emptyLayout, emptyWorkbook, fakeWidth, makeSheet, place } from './helpers';
+
+// jsdom's Blob cannot be read by Vitest 5 (a Vitest bug), so the renderer takes its data: URL path, which is what exports use too.
+beforeAll(() => {
+  (URL as unknown as { createObjectURL?: unknown }).createObjectURL = undefined;
+});
 
 // 1x1 transparent PNG
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='), (c) => c.charCodeAt(0));

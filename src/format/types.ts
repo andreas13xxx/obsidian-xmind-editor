@@ -21,7 +21,7 @@ export interface FormatApi {
 }
 
 export class XmindFormatError extends Error {
-  constructor(message: string, readonly cause?: unknown) {
+  constructor(message: string, override readonly cause?: unknown) {
     super(message);
     this.name = 'XmindFormatError';
   }
