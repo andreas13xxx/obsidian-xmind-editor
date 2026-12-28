@@ -85,7 +85,7 @@ export function legendOf(sheet: Sheet): Legend | undefined {
     return i < 0 ? MARKER_ORDER.length : i;
   };
   entries.sort((a, b) => rank(a.markerId) - rank(b.markerId));
-    const p = raw.position;
+  const p = raw.position;
   return { position: typeof p?.x === 'number' && typeof p.y === 'number' ? { x: p.x, y: p.y } : undefined, entries };
 }
 
