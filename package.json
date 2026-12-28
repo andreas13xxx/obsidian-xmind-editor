@@ -17,7 +17,8 @@
     "visual": "node scripts/visual.mjs",
     "version": "node scripts/version-bump.mjs && git add manifest.json versions.json",
     "check:release": "node scripts/check-release.mjs",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "suite": "node scripts/make-suite.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Visual check: draws every sample file in a real Chrome (real fonts, real text measuring) with the plugin's own
- * layout and renderer, and writes one PNG per file.
+ * Visual check: draws every sheet of the sample suite (test/suite/*.xmind) in a real Chrome (real fonts, real text
+ * measuring) with the plugin's own layout and renderer, and writes one PNG per sheet.
  *
- *   npm run visual                  all files listed in FILES below
- *   npm run visual -- "Weekly"      only files whose name contains the text
+ *   npm run visual                  every sheet of every suite file
+ *   npm run visual -- "themes"      only sheets whose file name or sheet title contains the text
  *   npm run visual -- --update      also store the pictures as the new baseline (test/visual/baseline)
  *
  * Pictures go to .visual/ (with an index.html to look at them side by side). When a baseline exists the script says
@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { buildSync } from 'esbuild';
+import { strFromU8, unzipSync } from 'fflate';
 
 const root = resolve(new URL('..', import.meta.url).pathname);
 const out = join(root, '.visual');
@@ -22,11 +23,6 @@ const tmp = join(out, 'tmp');
 const args = process.argv.slice(2);
 const update = args.includes('--update');
 const filter = args.find((a) => !a.startsWith('--'));
-const FILES = [
-  'B C G Matrix', 'Englisch Sprechfertigkeit', 'Organisation', 'Schulstundenplan',
-  'Weekly Schedule', 'Wie man Notizen effizienz nimmt', '🧾 LebensmittelEinkaufsliste',
-  'Workshop', 'Koordination der bevorstehendenVersion 1.0', 'GRAP Rahmenwerk Grundlagen', 'Steps of Problem solving', 'Raumschiff', 'Geschäftsplan',
-];
 const MAX_DIFF = 0.02;
 
 const chrome = process.env.CHROME_PATH ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
@@ -41,12 +37,12 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(tmp, { recursive: true });
 mkdirSync(baseline, { recursive: true });
 
-const entry = (file) => `
+const entry = (file, index) => `
 import { readWorkbook } from ${JSON.stringify(join(root, 'src/format'))};
 import { layoutSheetWithWarnings, DEFAULT_LAYOUT_OPTIONS } from ${JSON.stringify(join(root, 'src/layout'))};
 import { createSheetRenderer, exportSvg } from ${JSON.stringify(join(root, 'src/render'))};
 const wb = readWorkbook(Uint8Array.from(atob(${JSON.stringify(readFileSync(file).toString('base64'))}), (c) => c.charCodeAt(0)));
-const sheet = wb.sheets[0];
+const sheet = wb.sheets[${index}];
 const r = createSheetRenderer(document);
 r.prepare(wb, sheet, { resolveResource: (p) => wb.attachments.get(p) });
 const { result, warnings } = layoutSheetWithWarnings(sheet, { ...DEFAULT_LAYOUT_OPTIONS, measure: r.measure });
@@ -55,20 +51,29 @@ document.body.style.margin = '0';
 document.body.innerHTML = exportSvg(wb, sheet, result, { doc: document });
 `;
 
-const names = readdirSync(join(root, 'test/fixtures')).filter((f) => f.endsWith('.xmind')).map((f) => basename(f, '.xmind'));
-const todo = FILES.filter((n) => names.includes(n) && (!filter || n.includes(filter)));
+const suite = join(root, 'test/suite');
+const todo = [];
+for (const f of readdirSync(suite).filter((x) => x.endsWith('.xmind')).sort()) {
+  // the sheet titles come from the file itself; an XMind 8 file is read in the browser only, so its sheets are counted there
+  const file = join(suite, f);
+  const titles = sheetTitles(file);
+  titles.forEach((title, index) => {
+    const name = `${basename(f, '.xmind')} ${index} ${title}`;
+    if (!filter || name.toLowerCase().includes(filter.toLowerCase())) todo.push({ name, file, index });
+  });
+}
 if (!todo.length) {
-  console.error('No sample file matches.');
+  console.error('No sheet matches.');
   process.exit(2);
 }
 
 let failed = 0;
 const rows = [];
-for (const name of todo) {
-  const slug = name.replace(/[^\p{L}\p{N}]+/gu, '_');
+for (const { name, file, index } of todo) {
+  const slug = name.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 80);
   const bundle = join(tmp, `${slug}.js`);
   const entryFile = join(tmp, `${slug}.entry.mjs`);
-  writeFileSync(entryFile, entry(join(root, 'test/fixtures', `${name}.xmind`)));
+  writeFileSync(entryFile, entry(file, index));
   buildSync({ entryPoints: [entryFile], bundle: true, format: 'iife', outfile: bundle, logLevel: 'error' });
   const page = join(tmp, `${slug}.html`);
   writeFileSync(page, `<!doctype html><html><body><script src="${encodeURI(slug)}.js"></script></body></html>`);
@@ -118,6 +123,14 @@ writeFileSync(join(out, 'index.html'), `<!doctype html><meta charset="utf-8"><ti
 rmSync(tmp, { recursive: true, force: true });
 console.log(`Pictures: ${join(out, 'index.html')}${update ? ' (baseline updated)' : ''}`);
 process.exit(failed ? 1 : 0);
+
+/** Titles of the sheets of a suite file (content.json; for an XMind 8 file the <title> elements of its sheets). */
+function sheetTitles(file) {
+  const z = unzipSync(readFileSync(file));
+  if (z['content.json']) return JSON.parse(strFromU8(z['content.json'])).map((s) => s.title ?? '');
+  const xml = strFromU8(z['content.xml']);
+  return [...xml.matchAll(/<sheet[^>]*>\s*<title>([^<]*)<\/title>/g)].map((m) => m[1]);
+}
 
 /** Share of pixels that differ clearly between two PNGs, measured in the browser (canvas). */
 function diff(a, b, slug) {

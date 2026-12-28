@@ -76,9 +76,9 @@ npm run build      # production build: main.js
 
 To try the plugin, copy `main.js`, `manifest.json` and `styles.css` into the folder `.obsidian/plugins/map-weaver/` of a test vault.
 
-**Sample files.** Tests that need real `.xmind` files (round trips, layout of whole maps) look in `test/fixtures/` and are skipped when the files are not there. The folder is not part of the repository: put your own `.xmind` files in it. The file names used by the tests are listed in the test files.
+**Sample suite.** `test/suite/` holds our own sample maps; together they cover every structure, marker, shape, line form, relationship, summary, boundary, theme and content kind the plugin knows, plus an XMind 8 file and a file saved by XMind 27. The scripts in `scripts/suite/` write them (`npm run suite`); `npm test` opens, saves and draws every sheet and checks that the files match the scripts. Open a suite file in XMind to compare it with the plugin.
 
-**Visual test.** `npm run visual` draws every `.xmind` file in `test/fixtures/` in Chrome and compares it with a picture saved in `test/visual/baseline/` (`--update` saves a new one). Both folders stay local. It needs a local Chrome and a Vite dev server of the host app; see `scripts/visual.mjs`.
+**Visual test.** `npm run visual` draws every sheet of the sample suite in Chrome and compares it with a picture saved in `test/visual/baseline/` (`--update` saves new ones, a text argument picks sheets by file name or title). The pictures stay local. It needs a local Chrome; see `scripts/visual.mjs`.
 
 More notes are in [`docs/`](docs): the file format ([FORMAT.md](docs/FORMAT.md)) and the markers ([MARKERS.md](docs/MARKERS.md)).
 

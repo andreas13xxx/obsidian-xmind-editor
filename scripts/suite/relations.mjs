@@ -1,10 +1,10 @@
-// Writes samples/Beziehungen-Test.xmind: relationships (all shapes, arrow heads and line patterns XMind 27 names),
+// Writes test/suite/relations.xmind: relationships (all shapes, arrow heads and line patterns XMind 27 names),
 // summaries (all shapes, several ranges) and boundaries (all shapes, titles, master). Open it in XMind and take
 // screenshots. The shape ids come from the XMind 27 app bundle.
-// Usage: node scripts/make-relation-samples.mjs
-import { zipSync, strToU8 } from 'fflate';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+// Usage: node scripts/suite/relations.mjs
+import { id as randomUUID, resetIds, writeXmind } from './lib.mjs';
+
+resetIds('relations');
 
 const T = (title, extra = {}, kids = []) => ({ id: randomUUID(), title, ...extra, ...(kids.length ? { children: { attached: kids } } : {}) });
 const sheet = (title, root, extra = {}) => ({ id: randomUUID(), class: 'sheet', title, rootTopic: { class: 'topic', ...root, structureClass: 'org.xmind.ui.logic.right' }, ...extra });
@@ -89,11 +89,4 @@ sheets.push(sheet('Rahmen Formen', T('Rahmen Formen', {}, bRows)));
   sheets.push(sheet('Rahmen Bereiche', root));
 }
 
-const files = {
-  'content.json': strToU8(JSON.stringify(sheets)),
-  'metadata.json': strToU8(JSON.stringify({ dataStructureVersion: '3', creator: { name: 'Vana', version: '27.01.05089' }, layoutEngineVersion: '5' })),
-  'manifest.json': strToU8(JSON.stringify({ 'file-entries': { 'content.json': {}, 'metadata.json': {} } })),
-};
-mkdirSync('samples', { recursive: true });
-writeFileSync('samples/Beziehungen-Test.xmind', zipSync(files));
-console.log(`samples/Beziehungen-Test.xmind: ${sheets.length} sheets`);
+writeXmind('relations', sheets);

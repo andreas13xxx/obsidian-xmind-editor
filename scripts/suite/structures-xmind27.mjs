@@ -1,8 +1,8 @@
-// Writes samples/Strukturen-Test-2.xmind (the structures Map Weaver does not lay out yet): one sheet per structure id, all with the same small tree,
-// so each one can be opened in XMind and photographed. Usage: node scripts/make-structure-samples.mjs
-import { zipSync, strToU8 } from 'fflate';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+// Writes test/suite/structures-xmind27.xmind: one sheet per structure id, all with the same small tree,
+// so each one can be opened in XMind and photographed. Usage: node scripts/suite/structures-xmind27.mjs
+import { id as randomUUID, resetIds, writeXmind } from './lib.mjs';
+
+resetIds('structures-xmind27');
 
 const P = 'org.xmind.ui.';
 // [id, note]. "guess" = id not seen in any real file yet; XMind may ignore it, which is also a useful answer.
@@ -61,11 +61,4 @@ const sheets = STRUCTURES.map(([id, note]) => ({
   },
 }));
 
-const files = {
-  'content.json': strToU8(JSON.stringify(sheets)),
-  'metadata.json': strToU8(JSON.stringify({ dataStructureVersion: '3', creator: { name: 'Vana', version: '27.01.05089' }, layoutEngineVersion: '5' })),
-  'manifest.json': strToU8(JSON.stringify({ 'file-entries': { 'content.json': {}, 'metadata.json': {} } })),
-};
-mkdirSync('samples', { recursive: true });
-writeFileSync('samples/Strukturen-Test-2.xmind', zipSync(files));
-console.log(`samples/Strukturen-Test-2.xmind: ${sheets.length} sheets`);
+writeXmind('structures-xmind27', sheets);
