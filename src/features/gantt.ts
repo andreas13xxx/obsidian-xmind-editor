@@ -1,4 +1,4 @@
-import { Modal } from 'obsidian';
+import { Modal, setIcon } from 'obsidian';
 import type { App } from 'obsidian';
 import { getLang, t } from '../i18n';
 import { ganttRows } from '../model/task';
@@ -9,7 +9,6 @@ const SVG = 'http://www.w3.org/2000/svg';
 const DAY = 86400000;
 const ROW = 28;
 const HEAD = 56;
-const COL = 52;
 const NAME_W = 300;
 
 /**
@@ -18,20 +17,50 @@ const NAME_W = 300;
  * orange with the done part darker, and elbow arrows for the dependencies.
  */
 export class GanttModal extends Modal {
+  /** Width of a day column; the zoom buttons change it (XMind: a slider). */
+  private col = 52;
+  private readonly collapsed = new Set<string>();
+
   constructor(app: App, private readonly root: Topic) {
     super(app);
   }
 
   override onOpen(): void {
+    // hosts that scope plugin styles to [data-plugin-id] (Slatebase) need the id on the modal, which is not inside our view
+    this.modalEl.setAttribute('data-plugin-id', 'map-weaver');
     this.modalEl.addClass('mw-gantt-modal');
     this.titleEl.setText(t('gantt.title'));
+    this.render();
+  }
+
+  private render(): void {
+    this.contentEl.empty();
     const rows = ganttRows(this.root);
     if (!rows.length) {
       this.contentEl.createDiv({ cls: 'mw-gantt-empty', text: t('gantt.empty') });
       return;
     }
+    const bar = this.contentEl.createDiv({ cls: 'mw-gantt-toolbar' });
+    const zoom = (f: number): void => {
+      this.col = Math.max(14, Math.min(120, Math.round(this.col * f)));
+      this.render();
+    };
+    for (const [icon, label, f] of [['zoom-out', t('cmd.zoomOut'), 0.8], ['zoom-in', t('cmd.zoomIn'), 1.25]] as const) {
+      const b = bar.createEl('button', { cls: 'clickable-icon', attr: { type: 'button', 'aria-label': label, title: label } });
+      setIcon(b, icon);
+      b.addEventListener('click', () => zoom(f));
+    }
     const wrap = this.contentEl.createDiv({ cls: 'mw-gantt' });
-    wrap.appendChild(drawGantt(this.contentEl.ownerDocument, rows));
+    const svg = drawGantt(this.contentEl.ownerDocument, rows, { col: this.col, collapsed: this.collapsed });
+    // a click on the triangle of a summary row folds its sub-tasks, as in XMind
+    svg.addEventListener('click', (e) => {
+      const id = (e.target as Element | null)?.closest('[data-fold-id]')?.getAttribute('data-fold-id');
+      if (!id) return;
+      if (this.collapsed.has(id)) this.collapsed.delete(id);
+      else this.collapsed.add(id);
+      this.render();
+    });
+    wrap.appendChild(svg);
   }
 
   override onClose(): void {
@@ -52,7 +81,17 @@ function el<K extends keyof SVGElementTagNameMap>(doc: Document, tag: K, attrs: 
 }
 
 /** The chart as one SVG: the table, the day grid with its month header, the bars and the dependency arrows. */
-export function drawGantt(doc: Document, rows: GanttRow[]): SVGSVGElement {
+export function drawGantt(doc: Document, all: GanttRow[], opts: { col?: number; collapsed?: ReadonlySet<string> } = {}): SVGSVGElement {
+  const COL = opts.col ?? 52;
+  const collapsed = opts.collapsed ?? new Set<string>();
+  // rows below a folded summary are hidden
+  const rows: GanttRow[] = [];
+  let hideBelow = Infinity;
+  for (const r of all) {
+    if (r.depth > hideBelow) continue;
+    hideBelow = r.summary && collapsed.has(r.id) ? r.depth : Infinity;
+    rows.push(r);
+  }
   const lang = getLang() === 'de' ? 'de-DE' : 'en-US';
   // three days of room before the first task and after the last one, as XMind shows
   const from = Math.min(...rows.map((r) => r.first)) - 3 * DAY;
@@ -76,7 +115,8 @@ export function drawGantt(doc: Document, rows: GanttRow[]): SVGSVGElement {
     const d = from + i * DAY;
     const cx = NAME_W + i * COL;
     svg.append(el(doc, 'line', { class: 'mw-gantt-grid', x1: cx, y1: HEAD / 2, x2: cx, y2: H }));
-    svg.append(el(doc, 'text', { class: 'mw-gantt-day', x: cx + COL / 2, y: HEAD - 14, 'text-anchor': 'middle' }, String(new Date(d).getUTCDate())));
+    const step = COL >= 26 ? 1 : COL >= 18 ? 2 : 7;
+    if (i % step === 0) svg.append(el(doc, 'text', { class: 'mw-gantt-day', x: cx + COL / 2, y: HEAD - 14, 'text-anchor': 'middle' }, String(new Date(d).getUTCDate())));
     const m = fmtMonth.format(d);
     if (m !== month) {
       month = m;
@@ -91,7 +131,11 @@ export function drawGantt(doc: Document, rows: GanttRow[]): SVGSVGElement {
     const y = HEAD + i * ROW;
     if (r.summary) svg.append(el(doc, 'rect', { class: 'mw-gantt-summary-row', x: 0, y, width: W, height: ROW }));
     svg.append(el(doc, 'line', { class: 'mw-gantt-grid', x1: 0, y1: y + ROW, x2: NAME_W, y2: y + ROW }));
-    const name = el(doc, 'text', { class: `mw-gantt-td${r.summary ? ' is-summary' : ''}`, x: 12 + r.depth * 16, y: y + ROW / 2 + 4 }, `${r.summary ? '▾ ' : ''}${clip(r.title, Math.floor((150 - r.depth * 16) / 7))}`);
+    if (r.summary) {
+      const fold = el(doc, 'text', { class: 'mw-gantt-fold', x: 12 + r.depth * 16, y: y + ROW / 2 + 4, 'data-fold-id': r.id, role: 'button' }, collapsed.has(r.id) ? '▸' : '▾');
+      svg.append(fold);
+    }
+    const name = el(doc, 'text', { class: `mw-gantt-td${r.summary ? ' is-summary' : ''}`, x: 26 + r.depth * 16, y: y + ROW / 2 + 4 }, clip(r.title, Math.floor((140 - r.depth * 16) / 7)));
     name.append(el(doc, 'title', {}, r.title));
     svg.append(name);
     svg.append(el(doc, 'text', { class: 'mw-gantt-td is-dim', x: 200, y: y + ROW / 2 + 4, 'text-anchor': 'middle' }, fmtDate.format(r.first)));

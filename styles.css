@@ -803,3 +803,5 @@
 .mw-gantt-dep { fill: none; stroke: var(--text-muted); stroke-width: 1.2; }
 .mw-gantt-dep-head { fill: var(--text-muted); }
 .mw-gantt-empty { color: var(--text-muted); padding: var(--size-4-4); }
+.mw-gantt-toolbar { display: flex; justify-content: flex-end; gap: var(--size-2-2); margin-bottom: var(--size-2-2); }
+.mw-gantt-fold { fill: var(--text-muted); cursor: pointer; }
