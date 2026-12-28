@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBoundary, addRelationship, addSummary, createCommandStack, findTopic, setNumbering, setObjectStyle, setTheme } from '../../src/model';
+import { addBoundary, addRelationship, addSummary, createCommandStack, findTopic, setExtendedStyle, setLegendVisible, setMapBackground, setNumbering, setObjectStyle, setTheme } from '../../src/model';
 import { THEME_PRESETS } from '../../src/features/themes';
 import { expectUndoRedo, makeWorkbook, sheetOf } from './helpers';
 
@@ -31,6 +31,38 @@ describe('sidebar operations', () => {
     expectUndoRedo(wb, setObjectStyle(S, { kind: 'relationship', id: rel.relationshipId }, { 'line-pattern': 'dash' }), stack);
     expect(sheetOf(wb).relationships[0]!.style!.properties['line-pattern']).toBe('dash');
     expectUndoRedo(wb, setObjectStyle(S, { kind: 'relationship', id: rel.relationshipId }, { 'line-pattern': null }), stack);
+  });
+
+  it('sets the columns of a grid in the extended style and keeps other values', () => {
+    const wb = makeWorkbook();
+    const stack = createCommandStack(wb);
+    expectUndoRedo(wb, setExtendedStyle(S, ['a'], 'grid-number-of-columns', '4'), stack);
+    expectUndoRedo(wb, setExtendedStyle(S, ['a'], 'grid-cell-fill-pattern', 'none'), stack);
+    const exts = findTopic(sheetOf(wb), 'a')!.extra['extensions'] as Array<{ provider: string; content: Record<string, string> }>;
+    expect(exts).toHaveLength(1);
+    expect(exts[0]!.content).toEqual({ 'grid-number-of-columns': '4', 'grid-cell-fill-pattern': 'none' });
+    stack.execute(setExtendedStyle(S, ['a'], 'grid-number-of-columns', undefined));
+    expect(exts[0]!.content).not.toHaveProperty('grid-number-of-columns');
+  });
+
+  it('sets and removes the map background without a theme', () => {
+    const wb = makeWorkbook();
+    const stack = createCommandStack(wb);
+    expect(sheetOf(wb).theme).toBeUndefined();
+    expectUndoRedo(wb, setMapBackground(S, '#112233'), stack);
+    expect(sheetOf(wb).theme?.roles['map']?.properties['svg:fill']).toBe('#112233');
+    stack.execute(setMapBackground(S, undefined));
+    expect(sheetOf(wb).theme?.roles['map']?.properties['svg:fill']).toBeUndefined();
+  });
+
+  it('shows and hides the legend and keeps its other data', () => {
+    const wb = makeWorkbook();
+    const stack = createCommandStack(wb);
+    sheetOf(wb).extra['legend'] = { position: { x: 1, y: 2 } };
+    expectUndoRedo(wb, setLegendVisible(S, true), stack);
+    expect(sheetOf(wb).extra['legend']).toEqual({ position: { x: 1, y: 2 }, visibility: 'visible' });
+    stack.execute(setLegendVisible(S, false));
+    expect((sheetOf(wb).extra['legend'] as { visibility: string }).visibility).toBe('hidden');
   });
 
   it('sets and removes the theme', () => {

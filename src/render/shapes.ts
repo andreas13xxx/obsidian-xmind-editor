@@ -1,6 +1,6 @@
 import type { ConnectorShape, Rect } from '../layout/types';
 import type { Point } from '../model/types';
-import type { ShapeKind } from './style';
+import type { LinePattern, ShapeKind } from './style';
 
 const f = (n: number): string => String(Math.round(n * 100) / 100);
 
@@ -133,10 +133,12 @@ function quoteMark(x: number, y: number, closing: boolean): string {
   return `M${f(cx + r)} ${f(cy)}A${r} ${r} 0 1 0 ${f(cx - r)} ${f(cy)}C${f(cx - r)} ${f(cy + 7)} ${f(cx)} ${f(cy + 11)} ${f(cx + 6)} ${f(cy + 12)}C${f(cx + 2)} ${f(cy + 8)} ${f(cx + r)} ${f(cy + 5)} ${f(cx + r)} ${f(cy)}Z`;
 }
 
-export function dashFor(pattern: 'solid' | 'dashed' | 'dotted', width: number): { dasharray?: string; linecap?: 'round' } {
+export function dashFor(pattern: LinePattern, width: number): { dasharray?: string; linecap?: 'round' } {
   const w = Math.max(width, 1);
   if (pattern === 'dashed') return { dasharray: `${f(w * 3.5)} ${f(w * 2)}` };
   if (pattern === 'dotted') return { dasharray: `0.1 ${f(w * 2)}`, linecap: 'round' };
+  if (pattern === 'dash-dot') return { dasharray: `${f(w * 3.5)} ${f(w * 2)} 0.1 ${f(w * 2)}`, linecap: 'round' };
+  if (pattern === 'dash-dot-dot') return { dasharray: `${f(w * 3.5)} ${f(w * 2)} 0.1 ${f(w * 2)} 0.1 ${f(w * 2)}`, linecap: 'round' };
   return {};
 }
 
@@ -333,6 +335,11 @@ export function arrowHead(kind: string, tip: Point, angle: number, size: number)
     return `${f(tip.x + x * c - y * s)} ${f(tip.y + x * s + y * c)}`;
   };
   switch (k) {
+    case 'triangle':
+      return { d: `M${rot(0, 0)}L${rot(-size, -size / 2)}L${rot(-size, size / 2)}Z`, filled: true };
+    case 'antitriangle':
+      // points back at the line
+      return { d: `M${rot(-size, 0)}L${rot(0, -size / 2)}L${rot(0, size / 2)}Z`, filled: true };
     case 'spearhead':
       return { d: `M${rot(0, 0)}L${rot(-size, -size / 2)}L${rot(-size * 0.7, 0)}L${rot(-size, size / 2)}Z`, filled: true };
     case 'dot':
@@ -342,9 +349,19 @@ export function arrowHead(kind: string, tip: Point, angle: number, size: number)
     case 'square':
       return { d: `M${rot(0, -size / 3)}L${rot(-size * 0.66, -size / 3)}L${rot(-size * 0.66, size / 3)}L${rot(0, size / 3)}Z`, filled: true };
     case 'attached':
+      // a short bar across the line end (XMind 27 screenshot)
+      return { d: `M${rot(0, -size / 2)}L${rot(0, size / 2)}`, filled: false };
+    case 'herringbone':
+      // an open chevron pointing back at the line
+      return { d: `M${rot(0, -size / 2)}L${rot(-size * 0.6, 0)}L${rot(0, size / 2)}`, filled: false };
+    case 'hook':
+      // one barb on one side
+      return { d: `M${rot(0, 0)}L${rot(-size, -size / 2)}L${rot(-size * 0.7, 0)}Z`, filled: true };
     case 'arrow':
       return { d: `M${rot(-size, -size / 2)}L${rot(0, 0)}L${rot(-size, size / 2)}`, filled: false };
     default:
-      return { d: `M${rot(0, 0)}L${rot(-size, -size / 2)}L${rot(-size, size / 2)}Z`, filled: true };
+      // XMind 27 draws no head for the other names it lists (normal, ring, squarering, doublearrow, eye)
+      return undefined;
   }
 }
+

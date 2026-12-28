@@ -1,11 +1,14 @@
 /** Public entry of the layout layer. */
 import type { Rect } from './types';
 import type { Sheet, Topic } from '../model/types';
+import { hasTopicTheme } from '../model/types';
 import { pathOf } from '../model/tree';
 import { LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
 import { BUILTIN_ENGINES, STRUCTURE_DEFS } from './engines';
+import { gridEngine } from './grid';
+import { brainstormEngine } from './brainstorm';
 import { spreadsheetEngine } from './spreadsheet';
-import { treetableEngine, treetableLeftEngine } from './treetable';
+import { treetableEngine, treetableLeftEngine, treetableRightEngine, treetableBottomEngine } from './treetable';
 import { build, flowSpec, place } from './flow';
 import { DEFAULT_STRUCTURE, getEngine, newContext, registerEngine } from './registry';
 import type { FlowSpec, InternalContext } from './registry';
@@ -13,16 +16,37 @@ import type { LayoutOptions, LayoutResult, Side } from './types';
 
 export { registerEngine } from './registry';
 export { neighbor } from './nav';
+export { gridColumns } from './grid';
 export type * from './types';
 
 for (const e of BUILTIN_ENGINES) registerEngine(e);
 registerEngine(spreadsheetEngine);
+registerEngine(gridEngine);
+registerEngine(brainstormEngine);
 registerEngine(treetableEngine);
 registerEngine(treetableLeftEngine);
+registerEngine(treetableRightEngine);
+registerEngine(treetableBottomEngine);
 
 export const DEFAULT_LAYOUT_OPTIONS: Omit<LayoutOptions, 'measure'> = { hGap: 40, vGap: 12 };
 
-export const SUPPORTED_STRUCTURES: { id: string; label: string }[] = STRUCTURE_DEFS.map((d) => ({ id: d.id, label: d.label }));
+/** Structures with an engine of their own (tables and grids); they are not flow structures, so STRUCTURE_DEFS does not list them. */
+const TABLE_STRUCTURES: { id: string; label: string }[] = [
+  { id: 'org.xmind.ui.spreadsheet', label: 'Spreadsheet' },
+  { id: 'org.xmind.ui.treetable', label: 'Tree table (title left)' },
+  { id: 'org.xmind.ui.treetable.toptitle', label: 'Tree table (title top)' },
+  { id: 'org.xmind.ui.treetable.righttitle', label: 'Tree table (title right)' },
+  { id: 'org.xmind.ui.treetable.bottomtitle', label: 'Tree table (title bottom)' },
+  { id: 'org.xmind.ui.grid', label: 'Grid' },
+  { id: 'org.xmind.ui.grid.brainstorming.root', label: 'Grid (brainstorming)' },
+];
+
+export const SUPPORTED_STRUCTURES: { id: string; label: string }[] = [...STRUCTURE_DEFS.map((d) => ({ id: d.id, label: d.label })), ...TABLE_STRUCTURES];
+
+/** True for the structures that lay their cells out in `grid-number-of-columns` columns. */
+export function isGridStructure(id: string): boolean {
+  return id === 'org.xmind.ui.grid' || id === 'org.xmind.ui.grid.brainstorming.root';
+}
 
 /**
  * The structure a topic is drawn with: its own `structureClass`, else the nearest ancestor's, else the sheet's default
@@ -100,6 +124,11 @@ function structureDefaultsOf(sheet: Sheet): LayoutOptions['structureDefaults'] {
 
 /** The sheet asks for "align by level" (root style or the theme's central topic): topics of one level are equally wide. */
 function alignsByLevel(sheet: Sheet): boolean {
+  return alignByLevelOf(sheet);
+}
+
+/** "Align by level" of a sheet: the central topic's own value, else its theme's ('actived' turns it on). */
+export function alignByLevelOf(sheet: Sheet): boolean {
   const own = sheet.rootTopic.style?.properties['alignment-by-level'];
   const theme = sheet.theme?.roles['centralTopic']?.properties['alignment-by-level'];
   return (own ?? theme) === 'actived';
@@ -122,6 +151,7 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
   const ctx = newContext({ ...options, structureDefaults: defaults });
   if (fixed) ctx.levelFixed = fixed;
   if (foldsRoot(sheet)) ctx.orgRootGap = 50;
+  if (!hasTopicTheme(sheet.theme)) ctx.freeArcs = true;
   const root = sheet.rootTopic;
   const rootEngine = ctx.engineFor(root, defaults?.centralTopic ?? DEFAULT_STRUCTURE);
   const rootSpec = flowSpec(rootEngine);
@@ -142,7 +172,8 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
     const at = pos ?? { x: node.ext.r + options.hGap * 2 + fn.ext.l, y: floatIndex * (fn.h + options.vGap) };
     floatIndex += 1;
     // a floating topic without text (a circle round a name, a sticker) is drawn on purpose over other topics: leave it where it is
-    const mark = f.title.trim() === '' && !f.children.attached.length;
+    // a floating topic on a grid (label, bar) belongs on its cells
+    const mark = (f.title.trim() === '' && !f.children.attached.length) || (!!pos && ctx.result.grid?.kind === 'grid');
     const y = pos && !mark ? clearOfTopics([...ctx.result.topics.values()].filter((t) => t.role !== 'floating'), at.x, at.y, fn.ext, options.vGap) : at.y;
     place(ctx, fn, at.x, y, node);
   }

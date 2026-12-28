@@ -47,12 +47,15 @@ export interface SidebarModel {
   /** Numbering pattern of the sub-topics ('none' when they are not numbered). */
   numberingFormat: string;
   numberingTiered: boolean;
+  /** Columns of a grid; undefined when the topic is not drawn as a grid. */
+  gridColumns: number | undefined;
 }
 
 export interface SidebarHandlers {
   apply(patch: StylePatch): void;
   setStructure(id: string | undefined): void;
   setWidth(px: number | undefined): void;
+  setGridColumns(n: number): void;
   close(): void;
 }
 
@@ -155,6 +158,21 @@ export interface SidebarExtras {
   applyObject(patch: StylePatch): void;
   theme: { current: string; options: ReadonlyArray<{ id: string; label: string }>; set(id: string): void };
   setNumbering(format: string | undefined, tiered: boolean): void;
+  /** Settings of the whole map, shown when nothing is selected. */
+  map: {
+    background: string | undefined;
+    setBackground(color: string | undefined): void;
+    dots: boolean;
+    setDots(on: boolean): void;
+    rainbow: boolean;
+    setRainbow(on: boolean): void;
+    tapered: boolean;
+    setTapered(on: boolean): void;
+    alignByLevel: boolean;
+    setAlignByLevel(on: boolean): void;
+    legend: boolean;
+    setLegend(on: boolean): void;
+  };
 }
 
 const NUMBER_FORMATS: ReadonlyArray<{ value: string; label: StringKey }> = [
@@ -277,6 +295,23 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   }
   if (!m) {
     host.createDiv({ cls: 'mw-sidebar-empty', text: t('sidebar.noSelection') });
+    const map = section('sidebar.map');
+    const bg = row(map, 'sidebar.map.background');
+    const bgInput = bg.createEl('input', { attr: { type: 'color', value: x2.map.background ?? '#ffffff' } });
+    bgInput.addEventListener('change', () => x2.map.setBackground(bgInput.value));
+    const bgReset = bg.createEl('button', { text: '×', attr: { type: 'button', 'aria-label': t('style.reset'), title: t('style.reset') } });
+    bgReset.addEventListener('click', () => x2.map.setBackground(undefined));
+    const check = (label: StringKey, on: boolean, set: (v: boolean) => void): void => {
+      const box = row(map, label).createEl('input', { attr: { type: 'checkbox' } });
+      box.checked = on;
+      box.addEventListener('change', () => set(box.checked));
+    };
+    check('sidebar.map.rainbow', x2.map.rainbow, (v) => x2.map.setRainbow(v));
+    check('sidebar.map.tapered', x2.map.tapered, (v) => x2.map.setTapered(v));
+    check('sidebar.alignByLevel', x2.map.alignByLevel, (v) => x2.map.setAlignByLevel(v));
+    check('sidebar.map.legend', x2.map.legend, (v) => x2.map.setLegend(v));
+    check('sidebar.map.dots', x2.map.dots, (v) => x2.map.setDots(v));
+    map.createDiv({ cls: 'mw-sidebar-note', text: t('sidebar.map.dotsNote') });
     themeSection();
     return;
   }
@@ -393,6 +428,13 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   for (const s of structures) ss.createEl('option', { text: s.label, attr: { value: s.id } });
   ss.value = m.structure ?? '';
   ss.addEventListener('change', () => h.setStructure(ss.value || undefined));
+  if (m.gridColumns !== undefined) {
+    const cols = row(st, 'sidebar.gridColumns').createEl('input', { attr: { type: 'number', min: '1', max: '64', step: '1', value: String(m.gridColumns) } });
+    cols.addEventListener('change', () => {
+      const n = Math.round(Number(cols.value));
+      if (Number.isFinite(n) && n >= 1 && n <= 64) h.setGridColumns(n);
+    });
+  }
 
   // ---- numbering (of the sub-topics)
   const nu = section('sidebar.numbering');

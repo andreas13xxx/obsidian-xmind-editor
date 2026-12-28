@@ -102,3 +102,17 @@ describeFixtures(['Mediation'], 'resolveTopicStyle', () => {
     expect(resolveTopicStyle(emptyWorkbook(t), t, t.rootTopic, 'central', false).tapered).toBe(true);
   });
 });
+
+describe('a theme that only sets the map', () => {
+  it('keeps the default look of a map without a theme', async () => {
+    const { resolveTopicStyle } = await import('../../src/render/style');
+    const { createTopic } = await import('../../src/model/types');
+    const root = createTopic('root', { id: 'root' });
+    const main = createTopic('a', { id: 'a' });
+    root.children.attached = [main];
+    const sheet = { id: 's', title: 's', rootTopic: root, relationships: [], zones: [], extra: {}, theme: { roles: { map: { properties: { 'svg:fill': '#ffeedd' }, extra: {} } }, extra: {} } };
+    const wb = { sheets: [sheet], attachments: new Map(), extra: {} } as never;
+    expect(resolveTopicStyle(wb, sheet, main, 'main', false).lineClass).toBe('roundedElbow');
+    expect(resolveTopicStyle(wb, sheet, root, 'central', false).lineClass).toBe('curve');
+  });
+});

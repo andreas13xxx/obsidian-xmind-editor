@@ -199,6 +199,14 @@ export function emptyChildren(): TopicChildren {
   return { attached: [], detached: [], callout: [], summary: [], other: {} };
 }
 
+/**
+ * A sheet has a topic theme when its theme styles anything besides the map itself. A theme that holds only the `map`
+ * role (a background or branch colours set from the sidebar) keeps XMind's default look for the topics and lines.
+ */
+export function hasTopicTheme(theme: Theme | undefined): boolean {
+  return !!theme && Object.keys(theme.roles).some((k) => k !== 'map');
+}
+
 export function createTopic(title: string, partial: Partial<Topic> = {}): Topic {
   return {
     id: newId(),

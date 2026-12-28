@@ -54,3 +54,65 @@ describe('spreadsheet cells with sub-topics', () => {
     expect(overlappingPairs(result)).toEqual([]);
   });
 });
+
+describe('grid structure', () => {
+  const ext = (n: string): Record<string, unknown> => ({ extensions: [{ provider: 'org.xmind.ui.extended-style', content: { 'grid-number-of-columns': n } }] });
+  const cells = Array.from({ length: 7 }, (_, i) => T(`c${i}`));
+  const root = T('Title', cells, { structureClass: 'org.xmind.ui.grid', extra: ext('3') });
+  const { result, warnings } = layoutSheetWithWarnings(sheetOf(root), options);
+
+  it('is known and has no warnings', () => {
+    expect(warnings).toEqual([]);
+    expect(result.grid?.kind).toBe('grid');
+  });
+
+  it('fills rows left to right in the given number of columns', () => {
+    const at = (i: number) => result.topics.get(`c${i}`)!.rect;
+    expect(at(1).x).toBeGreaterThan(at(0).x);
+    expect(at(3).x).toBe(at(0).x);
+    expect(at(3).y).toBeGreaterThan(at(0).y);
+    expect(result.grid?.lines).toHaveLength(9);
+  });
+
+  it('puts the title above the cells and centres it on the grid', () => {
+    const title = result.topics.get('Title')!.rect;
+    expect(title.y + title.height).toBeCloseTo(result.grid!.lines![0]!.y);
+    expect(title.x + title.width / 2).toBeCloseTo(0);
+  });
+
+  it('leaves a floating topic where the file puts it', () => {
+    const f = T('bar', [], { position: { x: 10, y: 100 } });
+    const r = T('Title', cells, { structureClass: 'org.xmind.ui.grid', extra: ext('3') });
+    r.children.detached = [f];
+    const out = layoutSheetWithWarnings(sheetOf(r), options).result.topics.get('bar')!.rect;
+    expect(out.y + out.height / 2).toBeCloseTo(100);
+  });
+});
+
+describe('grid cell with sub-topics', () => {
+  it('hangs them to the right of the cell inside the grid', () => {
+    const root = T('Title', [T('a', [T('a1'), T('a2')]), T('b')], { structureClass: 'org.xmind.ui.grid', extra: { extensions: [{ provider: 'org.xmind.ui.extended-style', content: { 'grid-number-of-columns': '2' } }] } });
+    const { result, warnings } = layoutSheetWithWarnings(sheetOf(root), options);
+    expect(warnings).toEqual([]);
+    const a = result.topics.get('a')!.rect;
+    const a1 = result.topics.get('a1')!.rect;
+    const b = result.topics.get('b')!.rect;
+    expect(a1.x).toBeGreaterThan(a.x + a.width);
+    expect(a1.x + a1.width).toBeLessThanOrEqual(b.x + 1);
+  });
+});
+
+describe('spreadsheet as a branch of a map', () => {
+  const cell = (t: string): ReturnType<typeof T> => T(t, [], { labels: ['Date'] });
+  const table = T('Schedule', [T('r1', [cell('c1')]), T('r2', [cell('c2')])], { structureClass: 'org.xmind.ui.spreadsheet' });
+  const root = T('Root', [T('A', [T('a1')]), table, T('B', [T('b1')]), T('C')], { structureClass: 'org.xmind.ui.map.unbalanced' });
+  const { result } = layoutSheetWithWarnings(sheetOf(root), options);
+
+  it('does not overlap the other branches', () => {
+    expect(overlappingPairs(result)).toEqual([]);
+  });
+
+  it('takes its column names from the labels of its cells', () => {
+    expect(result.grid?.columns.map((c) => c.title)).toEqual(['Date']);
+  });
+});

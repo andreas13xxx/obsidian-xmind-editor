@@ -1,0 +1,169 @@
+import type { Point, Topic } from '../model/types';
+import type { LayoutContext, LayoutEngine, Rect } from './types';
+import { build, place } from './flow';
+import type { Node } from './flow';
+import { gridColumns } from './grid';
+
+/**
+ * Brainstorming grid (org.xmind.ui.grid.brainstorming.root), read from an XMind 27 screenshot of
+ * Strukturen-Test-2.xmind: the attached topics are grey cells in `grid-number-of-columns` columns; a cell shows its
+ * title at the top left and its sub-topics as boxes with a black shadow, which flow from left to right and wrap.
+ *
+ * Measured: a column is 430px wide, a row 400px high. The title sits 55px below the cell's top edge and 40px in; the
+ * boxes start 93px below the top, 33px in, are at least 164x45 and 30px apart. They wrap when the boxes alone (not their
+ * children) no longer fit into the 359px between the paddings; the column grows when the children need more room.
+ *
+ * shortcut: the root title is drawn above the grid like the grid structure does; whether XMind shows one is unknown.
+ */
+export const BRAINSTORM_IDS = ['org.xmind.ui.grid.brainstorming.root'];
+
+const COL_W = 430;
+const ROW_H = 400;
+const PAD_L = 33;
+const PAD_R = 38;
+const TITLE_Y = 35;
+const TITLE_H = 40;
+const TITLE_INSET = 40;
+const CARDS_Y = 93;
+const CARD_MIN_W = 164;
+const CARD_MIN_H = 45;
+const GAP = 30;
+const BOTTOM = 30;
+
+export const brainstormEngine: LayoutEngine = {
+  ids: BRAINSTORM_IDS,
+  layout(ctx: LayoutContext, topic: Topic, origin: Point): void {
+    const cells = topic.children.attached;
+    const cols = gridColumns(topic);
+    const rowCount = Math.ceil(cells.length / cols);
+    // the boxes have a minimum size, whatever their text needs
+    const cardIds = new Set<string>();
+    for (const c of cells) if (!c.folded) for (const s of c.children.attached) cardIds.add(s.id);
+    const sized: LayoutContext = {
+      ...ctx,
+      measure: (t, role, opts) => {
+        const m = ctx.measure(t, role, opts);
+        return cardIds.has(t.id) ? { ...m, width: Math.max(CARD_MIN_W, m.width + 8), height: Math.max(CARD_MIN_H, m.height) } : m;
+      },
+    };
+    const availW = COL_W - PAD_L - PAD_R;
+
+    interface Block {
+      node: Node;
+      x: number;
+      y: number;
+    }
+    interface Flow {
+      blocks: Block[];
+      width: number;
+      height: number;
+    }
+    const flows = cells.map((cell): Flow => {
+      const blocks: Block[] = [];
+      let x = 0;
+      let cardsX = 0;
+      let rowTop = 0;
+      let rowH = 0;
+      let width = 0;
+      if (!cell.folded) {
+        for (const sub of cell.children.attached) {
+          const node = build(sized, sub, 'sub', 2, { spec: { kind: 'logic', dir: 'right', shape: 'rounded-elbow' } }, 'right', 'child');
+          const full = node.ext.l + node.ext.r;
+          const high = node.ext.t + node.ext.b;
+          if (cardsX > 0 && cardsX + node.w > availW) {
+            x = 0;
+            cardsX = 0;
+            rowTop += rowH + GAP;
+            rowH = 0;
+          }
+          blocks.push({ node, x, y: rowTop });
+          x += full + (node.kids.length ? 0 : GAP);
+          cardsX += node.w + GAP;
+          rowH = Math.max(rowH, high);
+          width = Math.max(width, x - (node.kids.length ? 0 : GAP));
+        }
+      }
+      return { blocks, width, height: rowTop + rowH };
+    });
+
+    const colW = Array.from({ length: cols }, (_, ci) => {
+      let w = COL_W;
+      flows.forEach((f, i) => {
+        if (i % cols === ci) w = Math.max(w, f.width + PAD_L + PAD_R);
+      });
+      return w;
+    });
+    const rowHs = Array.from({ length: rowCount }, (_, ri) => {
+      let h = ROW_H;
+      for (let ci = 0; ci < cols; ci++) {
+        const f = flows[ri * cols + ci];
+        if (f) h = Math.max(h, CARDS_Y + f.height + BOTTOM);
+      }
+      return h;
+    });
+    const width = colW.reduce((a, b) => a + b, 0);
+    const height = rowHs.reduce((a, b) => a + b, 0);
+
+    const title = ctx.measure(topic, 'central');
+    const rootW = typeof topic.extra['customWidth'] === 'number' ? topic.extra['customWidth'] : 0;
+    const titleW = Math.max(rootW, title.width);
+    const titleRect: Rect = { x: origin.x - titleW / 2, y: origin.y - title.height / 2, width: titleW, height: title.height };
+    const placedRoot = ctx.result.topics.get(topic.id);
+    if (placedRoot) {
+      placedRoot.rect = titleRect;
+      if (rootW) placedRoot.textWidth = rootW;
+    }
+
+    const left = origin.x - width / 2;
+    const top = titleRect.y + titleRect.height + 12;
+    const lines: Rect[] = [];
+    let y = top;
+    for (let ri = 0; ri < rowCount; ri++) {
+      let x = left;
+      for (let ci = 0; ci < cols; ci++) {
+        const i = ri * cols + ci;
+        const rect: Rect = { x, y, width: colW[ci] as number, height: rowHs[ri] as number };
+        x += rect.width;
+        const cell = cells[i];
+        if (!cell) continue;
+        lines.push(rect);
+        ctx.result.topics.set(cell.id, {
+          topic: cell,
+          role: 'main',
+          depth: 1,
+          rect: { x: rect.x, y: rect.y + TITLE_Y, width: rect.width, height: TITLE_H },
+          parentId: topic.id,
+          side: 'right',
+          textWidth: rect.width - 2 * TITLE_INSET,
+          alignStart: true,
+          textAlign: 'left',
+          textInset: TITLE_INSET,
+          inGrid: true,
+          look: 'title',
+        });
+        for (const b of (flows[i] as Flow).blocks) {
+          place(ctx, b.node, rect.x + PAD_L + b.x + b.node.ext.l, rect.y + CARDS_Y + b.y + b.node.ext.t);
+          const placed = ctx.result.topics.get(b.node.topic.id);
+          if (placed) {
+            placed.parentId = cell.id;
+            placed.look = 'card';
+            placed.alignStart = true;
+            placed.textAlign = 'left';
+            placed.textInset = 12;
+          }
+        }
+      }
+      y += rowHs[ri] as number;
+    }
+    ctx.result.grid = {
+      kind: 'grid',
+      look: 'brainstorm',
+      lineWidth: 1,
+      rect: { x: Math.min(left, titleRect.x), y: titleRect.y, width: Math.max(left + width, titleRect.x + titleW) - Math.min(left, titleRect.x), height: titleRect.height + 12 + height },
+      title: titleRect,
+      lines,
+      columns: [],
+      rows: [],
+    };
+  },
+};
