@@ -155,7 +155,7 @@ function childSpec(ctx: LayoutContext, parent: Node, kid: Topic, side: Side): { 
   if (!kid.structureClass && own.kind === 'timeline' && own.free && parent.depth === 0) return { spec: { kind: 'tree', dir: side, shape: 'elbow' } };
   // only the head of an upward or edge-aligned structure is special; the levels below are plain
   // symmetric: the sub-topics of a stage are split between both sides of the axis like a map's (XMind 27, Strukturen-Test-2.xmind)
-  if (!kid.structureClass && own.kind === 'timeline' && own.symmetric && parent.depth === 0) return { spec: { kind: 'map', dir: 'right', shape: 'rounded-elbow', order: 'unbalanced', leftThird: true } };
+  if (!kid.structureClass && own.kind === 'timeline' && own.symmetric && parent.depth === 0) return { spec: { kind: 'map', dir: 'right', shape: 'rounded-elbow', order: 'unbalanced', symmetricSplit: true } };
   if (!kid.structureClass) return { spec: own.up ? { ...own, up: false } : own };
   return resolveSpec(ctx, kid, '');
 }
@@ -266,6 +266,14 @@ export function rightNumber(topic: Topic): number | undefined {
   return undefined;
 }
 
+/**
+ * Sub-topics a stage of a symmetric timeline sends to the left (XMind 27 screenshots: 1 and 2 sub-topics all right,
+ * 3 -> 1, 4 -> 2, 5 -> 2, 6 -> 3 left): half of them, rounded down, from three on.
+ */
+export function symmetricLeft(n: number): number {
+  return n <= 2 ? 0 : Math.floor(n / 2);
+}
+
 /** Builds (measures) the subtree of `topic`. */
 export function build(
   ctx: LayoutContext,
@@ -294,7 +302,7 @@ export function build(
     const right: Node[] = [];
     const left: Node[] = [];
     // without a stored `right-number` an unbalanced map splits by height like a clockwise one (Strukturen-Test.xmind, 5 topics: 2 right, 3 left)
-    const split = spec.leftThird ? attached.length - Math.floor(attached.length / 3) : order === 'clockwise' || order === 'anticlockwise' || (order === 'unbalanced' && rn === undefined) ? balancedSplit(ctx, topic, kidRole, depth, node) : undefined;
+    const split = spec.symmetricSplit ? attached.length - symmetricLeft(attached.length) : order === 'clockwise' || order === 'anticlockwise' || (order === 'unbalanced' && rn === undefined) ? balancedSplit(ctx, topic, kidRole, depth, node) : undefined;
     attached.forEach((k, i) => {
       const s = split !== undefined ? (i < split ? 'right' : 'left') : sideOfMapKid(order, i, attached.length, rn);
       const kid = build(ctx, k, kidRole, depth + 1, childSpec(ctx, node, k, s), s, 'child');
@@ -751,6 +759,17 @@ function summariesOf(ctx: LayoutContext, node: Node, sideKids: Map<Side, Node[]>
   }
 }
 
+/**
+ * Height of a boundary's title tab, estimated without measuring text (a letter is about 0.6 of the 12px size). The
+ * renderer wraps the title to the boundary width less 36px.
+ */
+export function boundaryTabHeight(title: string | undefined, boundaryWidth: number): number {
+  if (!title) return 0;
+  const perLine = Math.max(1, Math.floor((boundaryWidth - 36) / 7.2));
+  const lines = title.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0);
+  return lines * 15 + 6;
+}
+
 function boundariesOf(node: Node): void {
   for (const b of node.topic.boundaries) {
     let minX: number, maxX: number, minY: number, maxY: number;
@@ -767,7 +786,8 @@ function boundariesOf(node: Node): void {
     }
     minX -= PAD; maxX += PAD; minY -= PAD; maxY += PAD;
     node.bounds.push({ boundary: b, rect: { x: minX, y: minY, width: maxX - minX, height: maxY - minY } });
-    grow(node.ext, minX, maxX, minY, maxY);
+    // the title tab sits above the boundary and wraps to its width (renderer: 12px text, 1.25 line height): keep room for it
+    grow(node.ext, minX, maxX, minY - boundaryTabHeight(b.title, maxX - minX), maxY);
   }
 }
 

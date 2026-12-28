@@ -15,8 +15,8 @@ import type { Node } from './flow';
  * Sub-topics of a cell hang to its right like a logic chart (as in the spreadsheet); the column and row grow to hold
  * them.
  *
- * shortcut: `grid-cell-*` styles other than the content
- * alignment and the border width/pattern are not read.
+ * Read: `grid-cell-content-align` (cell), `grid-cell-border-line-width` and `grid-cell-border-line-pattern` (central
+ * topic). shortcut: `grid-cell-fill-pattern` is not read; a cell's fill comes from its topic style.
  */
 export const GRID_IDS = ['org.xmind.ui.grid'];
 
@@ -25,7 +25,6 @@ const CELL_H = 77;
 /** Space between a cell's edge and its content, measured on an XMind 27 screenshot (box 24px from the left edge, rows 36px above and below). */
 const CELL_PAD_X = 24;
 const CELL_PAD_Y = 18;
-const DEFAULT_COLUMNS = 3;
 /** A file may carry any number; more columns than this are not a grid anyone draws. */
 const MAX_COLUMNS = 64;
 const EXTENDED_STYLE = 'org.xmind.ui.extended-style';
@@ -40,10 +39,13 @@ export function extendedStyle(topic: Topic): Record<string, string> {
   return {};
 }
 
-/** Number of columns of a grid: the extended style of the central topic, at least 1. */
+/**
+ * Number of columns of a grid: the extended style of the central topic, at least 1. Without one XMind 27 makes the grid
+ * about square: 5 cells in 3 columns, 3 cells in 2 (Strukturen-Test-2.xmind, Pruefungen-Test.xmind).
+ */
 export function gridColumns(topic: Topic): number {
   const n = Number.parseInt(extendedStyle(topic)['grid-number-of-columns'] ?? '', 10);
-  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_COLUMNS) : DEFAULT_COLUMNS;
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_COLUMNS) : Math.max(1, Math.ceil(Math.sqrt(topic.children.attached.length)));
 }
 
 export const gridEngine: LayoutEngine = {
@@ -140,6 +142,7 @@ export const gridEngine: LayoutEngine = {
       columns: [],
       rows: [],
       ...(Number.isFinite(lineWidth) && lineWidth > 0 ? { lineWidth } : {}),
+      ...(style['grid-cell-border-line-pattern'] ? { linePattern: style['grid-cell-border-line-pattern'] } : {}),
     };
   },
 };

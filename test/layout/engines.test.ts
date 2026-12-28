@@ -341,7 +341,12 @@ describe('XMind 27 variants', () => {
     expect(cy(get(r, 'b'))).toBeLessThan(cy(get(r, 'a')));
   });
 
-  it('a symmetric timeline sends a third of the sub-topics to the left', () => {
+  it('a symmetric stage sends half of its sub-topics left, from three on', async () => {
+    const { symmetricLeft } = await import('../../src/layout/flow');
+    expect([1, 2, 3, 4, 5, 6].map(symmetricLeft)).toEqual([0, 0, 1, 2, 2, 3]);
+  });
+
+  it('a symmetric timeline sends a sub-topic to the left', () => {
     const r = layoutSheet(sheetOf(tree('org.xmind.ui.timeline.through.symmetric.vertical')), options);
     expect(cx(get(r, 'a3'))).toBeLessThan(cx(get(r, 'a')));
     expect(cx(get(r, 'a1'))).toBeGreaterThan(cx(get(r, 'a')));
@@ -379,5 +384,19 @@ describe('treetable.bottomtitle', () => {
     expect(get(r, 'root').rect.y).toBeGreaterThan(get(r, 'd').rect.y);
     expect(get(r, 'a1').textAlign).toBe('right');
     expect(get(r, 'a').textAlign).toBeUndefined();
+  });
+});
+
+describe('boundary title', () => {
+  it('keeps room above a boundary for a title that wraps', () => {
+    const gapFor = (title: string | undefined): number => {
+      const a = T('a', [T('a1'), T('a2')]);
+      a.boundaries = [{ id: 'bd', range: { start: 0, end: 1 }, ...(title && { title }), extra: {} } as never];
+      const root = T('root', [T('above', [T('x1')]), a], { structureClass: 'org.xmind.ui.logic.right' });
+      const r = layoutSheet(sheetOf(root), options);
+      return r.boundaries[0]!.rect.y - (get(r, 'x1').rect.y + get(r, 'x1').rect.height);
+    };
+    // the long title needs several lines in this narrow boundary: the boundary moves down by about their height
+    expect(gapFor('Ein langer Titel für einen schmalen Rahmen, der umbrechen muss') - gapFor(undefined)).toBeGreaterThan(40);
   });
 });

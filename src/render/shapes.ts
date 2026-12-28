@@ -4,6 +4,38 @@ import type { LinePattern, ShapeKind } from './style';
 
 const f = (n: number): string => String(Math.round(n * 100) / 100);
 
+/** Width of the side bars of `predefinedProcess`. */
+export const PROCESS_BAR = 16;
+
+/**
+ * Size rules per shape, measured on an XMind 27 screenshot of every shape (Pruefungen-Test.xmind): `grow` widens and
+ * heightens the text box; `aspect` fixes height / width; `room` is extra width beside the text; `open` shapes draw
+ * strokes only (brackets, quotes) over a plain filled box.
+ */
+export const SHAPE_SIZE: Partial<Record<ShapeKind, { grow?: number; aspect?: number; room?: number; open?: boolean }>> = {
+  waterdrop: { grow: 1.6, aspect: 1 },
+  cloud: { grow: 1.5, aspect: 0.62 },
+  shield: { grow: 1.2, aspect: 1.15 },
+  star: { grow: 2.1, aspect: 0.95 },
+  heart: { grow: 1.6, aspect: 0.9 },
+  flag: { room: 14 },
+  label: { room: 18 },
+  bookmark: { room: 30 },
+  cutDiamond: { grow: 2, aspect: 0.75 },
+  fatLeftArrow: { grow: 1.7, aspect: 0.7 },
+  fatRightArrow: { grow: 1.7, aspect: 0.7 },
+  database: { room: 0, grow: 1.1 },
+  delay: { room: 12 },
+  offPageReference: { grow: 1.3 },
+  predefinedProcess: { room: PROCESS_BAR * 2 },
+  roundBracket: { room: 12, open: true },
+  curlyBracket: { room: 14, open: true },
+  squareQuote: { room: 10, open: true },
+  squareBracket: { open: true },
+  singleBookQuote: { open: true },
+  doubleBookQuote: { open: true },
+};
+
 export function roundedRectPath(w: number, h: number, r: number): string {
   const rr = Math.max(0, Math.min(r, w / 2, h / 2));
   return `M${f(rr)} 0H${f(w - rr)}A${f(rr)} ${f(rr)} 0 0 1 ${f(w)} ${f(rr)}V${f(h - rr)}A${f(rr)} ${f(rr)} 0 0 1 ${f(w - rr)} ${f(h)}H${f(rr)}A${f(rr)} ${f(rr)} 0 0 1 0 ${f(h - rr)}V${f(rr)}A${f(rr)} ${f(rr)} 0 0 1 ${f(rr)} 0Z`;
@@ -81,6 +113,104 @@ export function shapePath(kind: ShapeKind, w: number, h: number, central = false
         d += quoteMark(4 + i * 13, h * 0.14, false) + quoteMark(w - 4 - i * 13 - 11, h * 0.14, true);
       }
       return d;
+    }
+    case 'waterdrop':
+      return `M${f(w / 2)} 0H${f(w)}V${f(h / 2)}A${f(w / 2)} ${f(h / 2)} 0 0 1 ${f(w / 2)} ${f(h)}A${f(w / 2)} ${f(h / 2)} 0 0 1 0 ${f(h / 2)}A${f(w / 2)} ${f(h / 2)} 0 0 1 ${f(w / 2)} 0Z`;
+    case 'shield':
+      return `M0 ${f(h * 0.12)}Q${f(w * 0.3)} ${f(h * 0.12)} ${f(w / 2)} 0Q${f(w * 0.7)} ${f(h * 0.12)} ${f(w)} ${f(h * 0.12)}V${f(h * 0.55)}Q${f(w)} ${f(h * 0.85)} ${f(w / 2)} ${f(h)}Q0 ${f(h * 0.85)} 0 ${f(h * 0.55)}Z`;
+    case 'star': {
+      const pts: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const r = i % 2 === 0 ? 1 : 0.45;
+        pts.push(`${f(w / 2 + (w / 2) * r * Math.cos(a))} ${f(h * 0.55 + (h * 0.55) * r * Math.sin(a))}`);
+      }
+      return `M${pts.join('L')}Z`;
+    }
+    case 'heart':
+      return `M${f(w / 2)} ${f(h)}C${f(w * 0.2)} ${f(h * 0.72)} 0 ${f(h * 0.5)} 0 ${f(h * 0.28)}C0 ${f(h * 0.08)} ${f(w * 0.18)} 0 ${f(w * 0.3)} 0C${f(w * 0.42)} 0 ${f(w / 2)} ${f(h * 0.12)} ${f(w / 2)} ${f(h * 0.12)}C${f(w / 2)} ${f(h * 0.12)} ${f(w * 0.58)} 0 ${f(w * 0.7)} 0C${f(w * 0.82)} 0 ${f(w)} ${f(h * 0.08)} ${f(w)} ${f(h * 0.28)}C${f(w)} ${f(h * 0.5)} ${f(w * 0.8)} ${f(h * 0.72)} ${f(w / 2)} ${f(h)}Z`;
+    case 'flag': {
+      const s = h * 0.3;
+      return `M${f(s)} 0H${f(w)}V${f(h)}H${f(s)}L0 ${f(h / 2)}Z`;
+    }
+    case 'label': {
+      const s = h * 0.45;
+      return `M0 0H${f(w - s)}L${f(w)} ${f(h / 2)}L${f(w - s)} ${f(h)}H0Z`;
+    }
+    case 'bookmark': {
+      const s = h * 0.6;
+      return `M0 0H${f(w)}V${f(h)}H0L${f(s)} ${f(h / 2)}Z`;
+    }
+    case 'card':
+      // a thicker edge on the left
+      return `${roundedRectPath(w, h, 6)}M${f(lineWidth * 1.2)} 4V${f(h - 4)}`;
+    case 'shadowCard':
+      // a thicker edge along the bottom
+      return `${roundedRectPath(w, h, 6)}M4 ${f(h - lineWidth * 1.2)}H${f(w - 4)}`;
+    case 'cutDiamond':
+      return `M${f(w * 0.14)} 0H${f(w * 0.86)}L${f(w)} ${f(h * 0.3)}L${f(w / 2)} ${f(h)}L0 ${f(h * 0.3)}Z`;
+    case 'trapezoid': {
+      const s = h * 0.25;
+      return `M0 0H${f(w - s)}L${f(w)} ${f(h)}H0Z`;
+    }
+    case 'ellipticRect': {
+      const s = Math.min(h * 0.12, 8);
+      return `M0 ${f(s)}Q${f(w / 2)} ${f(-s)} ${f(w)} ${f(s)}V${f(h - s)}Q${f(w / 2)} ${f(h + s)} 0 ${f(h - s)}Z`;
+    }
+    case 'singleBreakAngle': {
+      const c = 8;
+      return `M0 0H${f(w - c)}L${f(w)} ${f(c)}V${f(h)}H0ZM${f(w - c)} 0V${f(c)}H${f(w)}`;
+    }
+    case 'roundBracket': {
+      const c = Math.min(QUOTE_W * 0.7, w / 4);
+      return `M${f(c)} 0Q0 ${f(h / 2)} ${f(c)} ${f(h)}M${f(w - c)} 0Q${f(w)} ${f(h / 2)} ${f(w - c)} ${f(h)}`;
+    }
+    case 'curlyBracket': {
+      const c = Math.min(QUOTE_W * 0.7, w / 4);
+      const side = (x: number, dir: 1 | -1): string =>
+        `M${f(x + dir * c)} 0Q${f(x + (dir * c) / 2)} 0 ${f(x + (dir * c) / 2)} ${f(h * 0.2)}V${f(h * 0.4)}Q${f(x + (dir * c) / 2)} ${f(h / 2)} ${f(x)} ${f(h / 2)}Q${f(x + (dir * c) / 2)} ${f(h / 2)} ${f(x + (dir * c) / 2)} ${f(h * 0.6)}V${f(h * 0.8)}Q${f(x + (dir * c) / 2)} ${f(h)} ${f(x + dir * c)} ${f(h)}`;
+      return side(0, 1) + side(w, -1);
+    }
+    case 'squareQuote': {
+      const c = Math.min(QUOTE_W, w / 4);
+      return `M${f(c)} 0H0V${f(c)}M${f(w - c)} ${f(h)}H${f(w)}V${f(h - c)}`;
+    }
+    case 'fatLeftArrow':
+    case 'fatRightArrow': {
+      const hh = Math.min(w * 0.35, h * 0.8);
+      const t = h * 0.2;
+      const d = `M0 ${f(h / 2)}L${f(hh)} 0V${f(t)}H${f(w)}V${f(h - t)}H${f(hh)}V${f(h)}Z`;
+      if (kind === 'fatLeftArrow') return d;
+      return `M${f(w)} ${f(h / 2)}L${f(w - hh)} 0V${f(t)}H0V${f(h - t)}H${f(w - hh)}V${f(h)}Z`;
+    }
+    case 'database': {
+      const e = Math.min(h * 0.14, 10);
+      return `M0 ${f(e)}A${f(w / 2)} ${f(e)} 0 0 1 ${f(w)} ${f(e)}V${f(h - e)}A${f(w / 2)} ${f(e)} 0 0 1 0 ${f(h - e)}ZM0 ${f(e)}A${f(w / 2)} ${f(e)} 0 0 0 ${f(w)} ${f(e)}`;
+    }
+    case 'delay':
+      return `M0 0H${f(w - h / 2)}A${f(h / 2)} ${f(h / 2)} 0 0 1 ${f(w - h / 2)} ${f(h)}H0Z`;
+    case 'document':
+    case 'multiDocument': {
+      const o = kind === 'multiDocument' ? 6 : 0;
+      const a = h * 0.1;
+      const W = w - o;
+      const H = h - o;
+      const body = `M0 ${f(o)}H${f(W)}V${f(o + H - a)}C${f(W * 0.75)} ${f(o + H - 3 * a)} ${f(W * 0.25)} ${f(o + H + a)} 0 ${f(o + H - a)}Z`;
+      return o ? `${body}M3 ${f(o)}V3H${f(W + 3)}V${f(o + H - a - 3)}M6 3V0H${f(w)}V${f(H - a - 6)}` : body;
+    }
+    case 'manualInput': {
+      const s = h * 0.3;
+      return `M0 ${f(s)}L${f(w)} 0V${f(h)}H0Z`;
+    }
+    case 'manualOperation': {
+      const s = h * 0.25;
+      return `M0 0H${f(w)}L${f(w - s)} ${f(h)}H${f(s)}Z`;
+    }
+    case 'offPageReference':
+      return `M0 0H${f(w)}V${f(h * 0.6)}L${f(w / 2)} ${f(h)}L0 ${f(h * 0.6)}Z`;
+    case 'predefinedProcess': {
+      const c = PROCESS_BAR;
+      return `M0 0H${f(w)}V${f(h)}H0ZM${f(c)} 0V${f(h)}M${f(w - c)} 0V${f(h)}`;
     }
     case 'underline':
     case 'none':
@@ -351,16 +481,21 @@ export function arrowHead(kind: string, tip: Point, angle: number, size: number)
     case 'attached':
       // a short bar across the line end (XMind 27 screenshot)
       return { d: `M${rot(0, -size / 2)}L${rot(0, size / 2)}`, filled: false };
-    case 'herringbone':
-      // an open chevron pointing back at the line
-      return { d: `M${rot(0, -size / 2)}L${rot(-size * 0.6, 0)}L${rot(0, size / 2)}`, filled: false };
+    case 'herringbone': {
+      // three open chevrons pointing back at the line (XMind 27 screenshot with a 4pt line)
+      const c = (x: number): string => `M${rot(x, -size / 3)}L${rot(x - size * 0.3, 0)}L${rot(x, size / 3)}`;
+      return { d: c(0) + c(-size * 0.3) + c(-size * 0.6), filled: false };
+    }
+    case 'doublearrow':
+      // two triangles one behind the other
+      return { d: `M${rot(0, 0)}L${rot(-size * 0.55, -size / 3)}L${rot(-size * 0.55, size / 3)}ZM${rot(-size * 0.45, 0)}L${rot(-size, -size / 3)}L${rot(-size, size / 3)}Z`, filled: true };
     case 'hook':
       // one barb on one side
       return { d: `M${rot(0, 0)}L${rot(-size, -size / 2)}L${rot(-size * 0.7, 0)}Z`, filled: true };
     case 'arrow':
       return { d: `M${rot(-size, -size / 2)}L${rot(0, 0)}L${rot(-size, size / 2)}`, filled: false };
     default:
-      // XMind 27 draws no head for the other names it lists (normal, ring, squarering, doublearrow, eye)
+      // XMind 27 draws no head for the other names it lists (normal, ring, squarering, eye)
       return undefined;
   }
 }
