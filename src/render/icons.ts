@@ -45,7 +45,7 @@ const XM = {
 } as const;
 const PRIORITY: string[] = [XM.red, XM.orange, XM.yellow, XM.green, XM.blue, XM.purple, XM.gray, XM.slate, XM['slate-light']];
 /** Longest key first, so "dark-blue" is not read as "blue". */
-function xmColor(id: string, fallback: string = XM.gray): string {
+function xmColor(id: string, fallback: string = colorOf(id)): string {
   const hit = Object.keys(XM).sort((a, b) => b.length - a.length).find((k) => id.includes(k));
   return hit ? XM[hit as keyof typeof XM] : fallback;
 }

@@ -96,6 +96,18 @@ describe('task status', () => {
     expect(c.markers[0]?.progress).toBe(0.5);
     expect(c.markers[0]?.checkbox).toBeUndefined();
   });
+  it('keeps the checked box of a finished task that has open sub-tasks', () => {
+    const task = (status: string) => ({ status, extra: {} });
+    const children = { ...createTopic('x').children, attached: [createTopic('a', { task: task('todo') })] };
+    const c = content('p', 'main', fakeWidth, { task: task('done'), children });
+    expect(c.markers[0]?.checkbox?.done).toBe(true);
+  });
+  it('draws a circle on a main topic without a box and a square on a sub topic without one', () => {
+    const task = { status: 'todo', extra: {} };
+    expect(content('m', 'main', fakeWidth, { task }, { 'shape-class': 'org.xmind.topicShape.underline' }).markers[0]?.checkbox?.shape).toBe('circle');
+    expect(content('m', 'main', fakeWidth, { task }, { 'shape-class': 'org.xmind.topicShape.doubleUnderline' }).markers[0]?.checkbox?.shape).toBe('circle');
+    expect(content('s', 'sub', fakeWidth, { task }, { 'shape-class': 'org.xmind.topicShape.underline' }).markers[0]?.checkbox?.shape).toBe('square');
+  });
   it('sits between the number and the title', () => {
     const c = content('t', 'main', fakeWidth, { task: { status: 'todo', extra: {} } });
     expect(c.markers[0]?.checkbox?.shape).toBe('square');

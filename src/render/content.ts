@@ -213,7 +213,6 @@ export function titleRuns(topic: Topic, style: ResolvedStyle): Array<{ run: Run;
   return out;
 }
 
-/** The one place that decides how big a topic is and where its parts sit. Both measure and draw use it. */
 /** Share of the tasks below `topic` that are done; undefined when no topic below it is a task. */
 function subTaskProgress(topic: Topic): number | undefined {
   let total = 0;
@@ -231,6 +230,7 @@ function subTaskProgress(topic: Topic): number | undefined {
   return total ? done / total : undefined;
 }
 
+/** The one place that decides how big a topic is and where its parts sit. Both measure and draw use it. */
 export function layoutContent(input: ContentInput, width: TextWidthFn): ContentLayout {
   const { topic, role, style } = input;
   const [padX0, padY0] = PAD[role];
@@ -258,7 +258,8 @@ export function layoutContent(input: ContentInput, width: TextWidthFn): ContentL
   // XMind 27 tasks carry `status` ("todo" | "done"); older ones a numeric progress.
   const hasTaskMarker = topic.markers.some((m) => m.markerId.startsWith('task-'));
   if (!hasTaskMarker) {
-    const derived = topic.task?.status !== undefined && topic.task.progress === undefined ? subTaskProgress(topic) : undefined;
+    // a task that is done itself keeps its checked box; sub-tasks only decide for open ones (shortcut: not verified in XMind)
+    const derived = topic.task?.status === 'todo' && topic.task.progress === undefined ? subTaskProgress(topic) : undefined;
     if (derived !== undefined) {
       // a task with sub-tasks shows how many of them are done (XMind 27: 1 of 2 done is a half circle)
       markerSpecs.unshift({ x: 0, y: 0, size: ICON, id: undefined, progress: derived });
