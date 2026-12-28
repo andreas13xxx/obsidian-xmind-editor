@@ -159,7 +159,20 @@ export interface SidebarExtras {
   theme: { current: string; options: ReadonlyArray<{ id: string; label: string }>; set(id: string): void };
   setNumbering(format: string | undefined, tiered: boolean): void;
   /** Settings of the whole map, shown when nothing is selected. */
-  map: { background: string | undefined; setBackground(color: string | undefined): void; dots: boolean; setDots(on: boolean): void };
+  map: {
+    background: string | undefined;
+    setBackground(color: string | undefined): void;
+    dots: boolean;
+    setDots(on: boolean): void;
+    rainbow: boolean;
+    setRainbow(on: boolean): void;
+    tapered: boolean;
+    setTapered(on: boolean): void;
+    alignByLevel: boolean;
+    setAlignByLevel(on: boolean): void;
+    legend: boolean;
+    setLegend(on: boolean): void;
+  };
 }
 
 const NUMBER_FORMATS: ReadonlyArray<{ value: string; label: StringKey }> = [
@@ -288,9 +301,17 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
     bgInput.addEventListener('change', () => x2.map.setBackground(bgInput.value));
     const bgReset = bg.createEl('button', { text: '×', attr: { type: 'button', 'aria-label': t('style.reset'), title: t('style.reset') } });
     bgReset.addEventListener('click', () => x2.map.setBackground(undefined));
-    const dots = row(map, 'sidebar.map.dots').createEl('input', { attr: { type: 'checkbox' } });
-    dots.checked = x2.map.dots;
-    dots.addEventListener('change', () => x2.map.setDots(dots.checked));
+    const check = (label: StringKey, on: boolean, set: (v: boolean) => void): void => {
+      const box = row(map, label).createEl('input', { attr: { type: 'checkbox' } });
+      box.checked = on;
+      box.addEventListener('change', () => set(box.checked));
+    };
+    check('sidebar.map.rainbow', x2.map.rainbow, (v) => x2.map.setRainbow(v));
+    check('sidebar.map.tapered', x2.map.tapered, (v) => x2.map.setTapered(v));
+    check('sidebar.alignByLevel', x2.map.alignByLevel, (v) => x2.map.setAlignByLevel(v));
+    check('sidebar.map.legend', x2.map.legend, (v) => x2.map.setLegend(v));
+    check('sidebar.map.dots', x2.map.dots, (v) => x2.map.setDots(v));
+    map.createDiv({ cls: 'mw-sidebar-note', text: t('sidebar.map.dotsNote') });
     themeSection();
     return;
   }

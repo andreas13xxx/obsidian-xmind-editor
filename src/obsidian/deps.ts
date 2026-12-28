@@ -35,6 +35,8 @@ export {
   setCustomWidth,
   setExtendedStyle,
   setMapBackground,
+  setMapProp,
+  setLegendVisible,
   setObjectStyle,
   setNumbering,
   setTheme,

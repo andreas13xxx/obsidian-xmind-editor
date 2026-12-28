@@ -32,6 +32,8 @@ import {
   gridColumns,
   setExtendedStyle,
   setMapBackground,
+  setMapProp,
+  setLegendVisible,
   Selection,
   addRelationship,
   addSheet,
@@ -89,6 +91,8 @@ function branchIconPaths(form: string): string[] {
 let sidebarOpen = false;
 /** Dot grid behind the map (a view setting, not saved in the file). */
 let dotGrid = false;
+/** Branch colours for "rainbow branches" when the theme brings none (colours of XMind's rainbow palette). */
+const RAINBOW = '#F9423A #F6A04D #F3D321 #00BC7B #486AFF #4D49BE';
 
 type ObjectSelection = { kind: 'relationship' | 'boundary' | 'summary'; id: string; ownerId?: string };
 
@@ -674,6 +678,18 @@ export class MindMapView extends FileView {
           return typeof f === 'string' && /^#[0-9a-f]{6}/i.test(f) ? f.slice(0, 7) : undefined;
         })(),
         setBackground: (c) => this.exec(() => setMapBackground(this.sheetId, c)),
+        rainbow: ((): boolean => {
+          const v = this.currentSheet().theme?.roles['map']?.properties['multi-line-colors'];
+          return typeof v === 'string' && v !== 'none' && v.trim() !== '';
+        })(),
+        // XMind's rainbow colours, used when the theme has no list of its own
+        setRainbow: (on) => this.exec(() => setMapProp(this.sheetId, 'multi-line-colors', on ? RAINBOW : 'none')),
+        tapered: this.currentSheet().theme?.roles['map']?.properties['line-tapered'] === 'tapered',
+        setTapered: (on) => this.exec(() => setMapProp(this.sheetId, 'line-tapered', on ? 'tapered' : undefined)),
+        alignByLevel: this.currentSheet().rootTopic.style?.properties['alignment-by-level'] === 'actived',
+        setAlignByLevel: (on) => this.exec(() => setStyleProps(this.sheetId, [this.currentSheet().rootTopic.id], { 'alignment-by-level': on ? 'actived' : null })),
+        legend: (this.currentSheet().extra['legend'] as { visibility?: string } | undefined)?.visibility === 'visible',
+        setLegend: (on) => this.exec(() => setLegendVisible(this.sheetId, on)),
         dots: dotGrid,
         setDots: (on) => {
           dotGrid = on;

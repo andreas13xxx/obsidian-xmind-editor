@@ -410,8 +410,17 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   }
   // the line to an underlined topic ends at the underline, not at the middle of the box (XMind)
   if ((style.shape === 'underline' || style.shape === 'doubleUnderline') && !c.fixed && c.shape !== 'bracket' && axis !== 'v' && child.depth > 0 && shape !== 'fold') {
+    const parentShape = parent ? resolveStyle(ctx.env, parent.topic, parent.role).shape : undefined;
+    // an underlined parent sends its lines from the end of its own underline
+    const first = parent && (parentShape === 'underline' || parentShape === 'doubleUnderline') ? { ...(points[0] as Point), y: parent.rect.y + parent.rect.height } : (points[0] as Point);
     const last = points[points.length - 1] as Point;
-    points = [...points.slice(0, -1), { x: last.x, y: child.rect.y + child.rect.height }];
+    const endY = child.rect.y + child.rect.height;
+    if ((shape === 'rounded-elbow' || shape === 'elbow') && points.length !== 3) {
+      // XMind: a short stub from the parent, then a trunk with rounded corners that ends flat on the underline
+      const dir = last.x >= first.x ? 1 : -1;
+      const trunkX = first.x + dir * Math.min(14, Math.abs(last.x - first.x) / 2);
+      points = [first, { x: trunkX, y: first.y }, { x: trunkX, y: endY }, { x: last.x, y: endY }];
+    } else points = [...points.slice(0, -1), { x: last.x, y: endY }];
   }
   // XMind "fold": one straight diagonal from the parent to the start of the child's underline, which carries on as the
   // line under the child (Lebensmittel Einkaufsliste). Trees and org charts (axis 'v') keep their elbows.
