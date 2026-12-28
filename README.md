@@ -38,7 +38,7 @@ Map Weaver is not yet in the community plugin list. Use one of the ways below un
 2. Put them in `<your vault>/.obsidian/plugins/map-weaver/`.
 3. Reload Obsidian and enable *Map Weaver* in *Settings → Community plugins*.
 
-Needs Obsidian 1.6.0 or newer.
+Needs Obsidian 1.13 or newer.
 
 ## Use
 

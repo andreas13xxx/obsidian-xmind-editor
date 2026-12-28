@@ -70,6 +70,9 @@ export function setIcon(el: HTMLElement, icon: string): void {
   el.setAttribute('data-icon', icon);
 }
 export const moment = { locale: () => 'en' };
+export function getLanguage(): string {
+  return 'en';
+}
 
 export class Menu {
   items: { title: string }[] = [];
