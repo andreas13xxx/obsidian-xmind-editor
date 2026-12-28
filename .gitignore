@@ -4,7 +4,5 @@ main.js
 .DS_Store
 .visual/
 
-# Sample maps, XMind screenshots and the pictures drawn from them stay on your machine (rights stay with their authors)
-test/fixtures/
+# The pictures drawn by `npm run visual` stay on your machine. The sample suite in test/suite/ is committed.
 test/visual/
-samples/

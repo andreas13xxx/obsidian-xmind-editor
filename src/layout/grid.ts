@@ -16,7 +16,7 @@ import type { Node } from './flow';
  * them.
  *
  * Read: `grid-cell-content-align` (cell), `grid-cell-border-line-width` and `grid-cell-border-line-pattern` (central
- * topic). shortcut: `grid-cell-fill-pattern` is not read; a cell's fill comes from its topic style.
+ * topic), `grid-cell-fill-pattern` (cell; `none` leaves the cell unfilled, drawn by the renderer).
  */
 export const GRID_IDS = ['org.xmind.ui.grid'];
 

@@ -1,4 +1,5 @@
 import { SPREADSHEET_ID, spreadsheetColumns } from '../layout/spreadsheet';
+import { extendedStyle } from '../layout/grid';
 import type { ConnectorShape, LayoutResult, MeasureFn, MeasureOpts, PlacedTopic, Rect, Size, TopicRole } from '../layout/types';
 import type { Point, Sheet, StyleProps, Topic, Workbook } from '../model/types';
 import { hasSkeleton, hasTopicTheme } from '../model/types';
@@ -183,7 +184,9 @@ function drawTopic(ctx: DrawCtx, pt: PlacedTopic): SVGGElement {
   const { topic, role, rect } = pt;
   const own = resolveStyle(env, topic, role);
   // table parts: the grid draws the lines, so no border and no rounded corners
-  const gridStyle = pt.inGrid ? { ...own, shape: 'rect' as const, borderWidth: 0, borderColor: null } : own;
+  // a grid cell whose extended style says `grid-cell-fill-pattern: none` is not filled: the grid lines show through
+  const cellFill = pt.inGrid && extendedStyle(topic)['grid-cell-fill-pattern'] === 'none' ? { fill: null } : {};
+  const gridStyle = pt.inGrid ? { ...own, shape: 'rect' as const, borderWidth: 0, borderColor: null, ...cellFill } : own;
   const aligned = pt.textAlign ? { ...gridStyle, textAlign: pt.textAlign } : gridStyle;
   // brainstorming grid: the cell title is plain text, the sub-topics are boxes with a hard black shadow
   const style: ResolvedStyle =
@@ -469,7 +472,9 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
     const childUnder = under(style.shape);
     const parentUnder = under(resolveStyle(ctx.env, parent.topic, parent.role).shape);
     const endY = childUnder ? cr.y + cr.height : cr.y + cr.height / 2;
-    const startY = parentUnder ? pr.y + pr.height : Math.min(pr.y + pr.height, Math.max(pr.y, endY));
+    // a pointed or round parent has no corner to leave from: its lines start at the tip of its side
+    const pointed = ['diamond', 'ellipse', 'circle', 'hexagon', 'roundedHexagon', 'stadium', 'cutDiamond', 'star', 'heart', 'label', 'flag'].includes(resolveStyle(ctx.env, parent.topic, parent.role).shape);
+    const startY = parentUnder ? pr.y + pr.height : pointed ? pr.y + pr.height / 2 : Math.min(pr.y + pr.height, Math.max(pr.y, endY));
     points = [{ x: right ? pr.x + pr.width : pr.x, y: startY }, { x: right ? cr.x : cr.x + cr.width, y: endY }];
     shape = 'straight';
     tangent = undefined;
@@ -1028,8 +1033,8 @@ function drawSheet(ctx: DrawCtx, svg: SVGSVGElement): void {
   // floating topics (stickers) lie over the lines of a tree table, not under them
   const floaters = el(doc, 'g', { class: 'mw-layer mw-floaters' });
   const gridLayer = drawGrid(ctx);
-  // a spreadsheet's grid sits under its topics; the lines of a tree table are drawn over the cell fills
-  const gridOnTop = layout.grid?.kind === 'tree-table';
+  // a spreadsheet's grid sits under its topics; the lines of a tree table and a grid are drawn over the cell fills
+  const gridOnTop = layout.grid?.kind === 'tree-table' || (layout.grid?.kind === 'grid' && layout.grid.look !== 'brainstorm');
   if (gridLayer && !gridOnTop) root.appendChild(gridLayer);
   root.append(layers.boundaries, layers.connectors, layers.summaries, layers.topics, layers.relationships);
   if (gridLayer && gridOnTop) {

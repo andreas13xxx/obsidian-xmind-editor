@@ -10,7 +10,7 @@ Map Weaver reads and writes the XMind file format itself. You do not need XMind 
 
 - **Open `.xmind` files** in a tab and edit them. Files from XMind 8 and from current XMind versions open. Saving always writes the current JSON format.
 - **Embed maps** in notes: `![[map.xmind]]`, `![[map.xmind#Sheet]]`, or with a height: `![[map.xmind|400]]`. A click opens the editor.
-- **Many structures:** map (balanced, clockwise, anticlockwise), logic chart, org chart, tree chart, brace, fishbone, timelines (horizontal and vertical), tree table and spreadsheet. A branch can use a structure of its own.
+- **Many structures:** map (balanced, clockwise, anticlockwise, floating), logic chart, org chart, tree chart (also upwards and aligned to the branch), brace, fishbone, timelines (horizontal, vertical, right to left, upwards, symmetric), tree table (title on any side), spreadsheet (XMind's matrix), grid and brainstorming grid. A branch can use a structure of its own.
 - **Looks like XMind:** themes with branch colours, shapes, hand-drawn lines, borders, arrows, tapered lines, markers, labels, numbering, notes, links, images, tasks, boundaries, summaries, relationships and floating topics.
 - **Sidebar** for the selected topic: font, text style, fill, border, shape, width, opacity, branch line and arrows, structure and numbering of sub-topics. Select a boundary, summary or relationship to change its style. Sections fold. A theme picker changes the look of the whole sheet.
 - **Brainstorm mode:** type ideas fast against a timer.
@@ -61,7 +61,7 @@ The plugin works offline. One optional setting, **Load missing fonts online** (o
 ## Limits
 
 - The look matches XMind closely, but not pixel by pixel. Fonts that XMind ships (for example NeverMind, Arvo, Avenir and Montserrat) are not included, so text can wrap a little differently.
-- The matrix and Gantt views of XMind are not drawn.
+- XMind's Gantt view (tasks on a time axis, built from start and due dates) is not drawn; maps made from XMind's Gantt templates use the grid structure and are drawn. Task dates, priority and progress of XMind 27 are kept but not shown.
 - Unknown parts of a file are kept, but not shown.
 
 ## Develop
@@ -76,9 +76,9 @@ npm run build      # production build: main.js
 
 To try the plugin, copy `main.js`, `manifest.json` and `styles.css` into the folder `.obsidian/plugins/map-weaver/` of a test vault.
 
-**Sample files.** Tests that need real `.xmind` files (round trips, layout of whole maps) look in `test/fixtures/` and are skipped when the files are not there. The folder is not part of the repository: put your own `.xmind` files in it. The file names used by the tests are listed in the test files.
+**Sample suite.** `test/suite/` holds our own sample maps; together they cover every structure, marker, shape, line form, relationship, summary, boundary, theme and content kind the plugin knows, plus an XMind 8 file and a file saved by XMind 27. The scripts in `scripts/suite/` write them (`npm run suite`); `npm test` opens, saves and draws every sheet and checks that the files match the scripts. Open a suite file in XMind to compare it with the plugin.
 
-**Visual test.** `npm run visual` draws every `.xmind` file in `test/fixtures/` in Chrome and compares it with a picture saved in `test/visual/baseline/` (`--update` saves a new one). Both folders stay local. It needs a local Chrome and a Vite dev server of the host app; see `scripts/visual.mjs`.
+**Visual test.** `npm run visual` draws every sheet of the sample suite in Chrome and compares it with a picture saved in `test/visual/baseline/` (`--update` saves new ones, a text argument picks sheets by file name or title). The pictures stay local. It needs a local Chrome; see `scripts/visual.mjs`.
 
 More notes are in [`docs/`](docs): the file format ([FORMAT.md](docs/FORMAT.md)) and the markers ([MARKERS.md](docs/MARKERS.md)).
 

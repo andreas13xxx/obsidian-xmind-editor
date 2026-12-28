@@ -1,9 +1,10 @@
-// Writes samples/Marker-Test.xmind: one sheet per marker group (a topic per marker, title = marker id), plus sheets for
+// Writes test/suite/markers.xmind: one sheet per marker group (a topic per marker, title = marker id), plus sheets for
 // several markers on one topic, markers on every topic level, and tasks. Open it in XMind and take screenshots.
-// Usage: node scripts/make-marker-samples.mjs
-import { zipSync, strToU8 } from 'fflate';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+// Usage: node scripts/suite/markers.mjs
+import { readFileSync } from 'node:fs';
+import { id as randomUUID, resetIds, writeXmind } from './lib.mjs';
+
+resetIds('markers');
 
 const md = readFileSync('docs/MARKERS.md', 'utf8');
 const groups = [...md.matchAll(/^## (\w+) \((\d+)\)\n\n(.+)$/gm)].map((m) => ({
@@ -44,11 +45,4 @@ sheets.push(
   ])),
 );
 
-const files = {
-  'content.json': strToU8(JSON.stringify(sheets)),
-  'metadata.json': strToU8(JSON.stringify({ dataStructureVersion: '3', creator: { name: 'Vana', version: '27.01.05089' }, layoutEngineVersion: '5' })),
-  'manifest.json': strToU8(JSON.stringify({ 'file-entries': { 'content.json': {}, 'metadata.json': {} } })),
-};
-mkdirSync('samples', { recursive: true });
-writeFileSync('samples/Marker-Test.xmind', zipSync(files));
-console.log(`samples/Marker-Test.xmind: ${sheets.length} sheets (${groups.length} marker groups)`);
+writeXmind('markers', sheets);

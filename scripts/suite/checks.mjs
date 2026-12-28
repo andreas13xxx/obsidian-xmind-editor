@@ -1,11 +1,11 @@
-// Writes samples/Pruefungen-Test.xmind: the checks still open after the structure, marker and relationship rounds
+// Writes test/suite/checks.xmind: the checks still open after the structure, marker and relationship rounds
 // (big arrow heads, upward branch-aligned trees, symmetric timelines with more sub-topics, a long boundary title) and
 // the groups not started yet (text styles, topic shapes, branch lines, notes / links / attachments, themes).
 // Open it in XMind 27 at 100 % zoom and take screenshots. The ids of shapes and lines come from the XMind 27 app.
-// Usage: node scripts/make-check-samples.mjs
-import { zipSync, strToU8 } from 'fflate';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+// Usage: node scripts/suite/checks.mjs
+import { id as randomUUID, resetIds, writeXmind } from './lib.mjs';
+
+resetIds('checks');
 
 const T = (title, extra = {}, kids = []) => ({ id: randomUUID(), title, ...extra, ...(kids.length ? { children: { attached: kids } } : {}) });
 const sheet = (title, root, structure = 'org.xmind.ui.logic.right', extra = {}) => ({ id: randomUUID(), class: 'sheet', title, rootTopic: { class: 'topic', ...root, structureClass: structure }, ...extra });
@@ -111,12 +111,4 @@ for (let i = 1; i <= 6; i++) {
   sheets.push(sheet(`Theme ${i} (in XMind wählen)`, T(`Theme ${i}`, {}, [T('Haupt 1', {}, sub()), T('Haupt 2', {}, [T('Unter 1')]), T('Haupt 3'), T('Haupt 4', {}, sub())]), 'org.xmind.ui.map.unbalanced'));
 }
 
-const files = {
-  'content.json': strToU8(JSON.stringify(sheets)),
-  'metadata.json': strToU8(JSON.stringify({ dataStructureVersion: '3', creator: { name: 'Vana', version: '27.01.05089' }, layoutEngineVersion: '5' })),
-  'manifest.json': strToU8(JSON.stringify({ 'file-entries': { 'content.json': {}, 'metadata.json': {}, 'resources/anhang.txt': {} } })),
-  'resources/anhang.txt': strToU8('Ein Anhang zum Testen.\n'),
-};
-mkdirSync('samples', { recursive: true });
-writeFileSync('samples/Pruefungen-Test.xmind', zipSync(files));
-console.log(`samples/Pruefungen-Test.xmind: ${sheets.length} sheets`);
+writeXmind('checks', sheets, { resources: { 'resources/anhang.txt': 'Ein Anhang zum Testen.\n' } });
