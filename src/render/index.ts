@@ -5,7 +5,7 @@ import { hasTopicTheme } from '../model/types';
 import { type TextWidthFn, DEFAULT_IMAGE, ICON, imageFit, layoutContent } from './content';
 import { LEGEND_HEAD, LEGEND_ROW, LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
 import { drawIcon, indicatorIcon, markerIcon, progressIcon } from './icons';
-import { arrowHead, bracePath, connectorPath, cubicAt, dashFor, handDrawnRect, polylinePath, rectEdgePoint, roundedRectPath, shapePath, taperedPath } from './shapes';
+import { SHAPE_SIZE, arrowHead, bracePath, connectorPath, cubicAt, dashFor, handDrawnRect, polylinePath, rectEdgePoint, roundedRectPath, shapePath, taperedPath } from './shapes';
 import {
   type Palette,
   type LinePattern,
@@ -112,6 +112,9 @@ interface DrawCtx {
   imageSizeOf(topic: Topic): Size;
 }
 
+/** Line classes XMind 27 draws as one straight line to the middle of the child. */
+const DIAGONAL_CLASSES = new Set(['arrowedcurve', 'brace', 'timeline', 'none']);
+
 const CONNECTOR_CLASS: Record<string, ConnectorShape> = {
   curve: 'curve',
   // "bight": XMind's smooth tapering curve (Social-Media-Marketing.xmind)
@@ -196,6 +199,7 @@ function drawTopic(ctx: DrawCtx, pt: PlacedTopic): SVGGElement {
   });
   const w = rect.width;
   const h = rect.height;
+  if (pt.look === 'hidden') return g;
 
   if (!ctx.standalone) g.appendChild(el(doc, 'rect', { class: 'mw-hit', width: w, height: h, fill: '#000', 'fill-opacity': 0 }));
 
@@ -216,14 +220,24 @@ function drawTopic(ctx: DrawCtx, pt: PlacedTopic): SVGGElement {
     }
     paint(shape, 'fill', 'none');
     lineAttrs(shape, style.borderColor ?? style.lineColor, style.borderWidth, style.linePattern);
-  } else if (style.shape === 'singleBookQuote' || style.shape === 'doubleBookQuote' || style.shape === 'squareBracket') {
-    // bracket shapes: only the brackets, in the theme colour
+  } else if (SHAPE_SIZE[style.shape]?.open) {
+    // bracket shapes: the brackets in the theme colour, over a plain box in the topic's fill (XMind 27)
+    if (style.fill) {
+      const block = el(doc, 'rect', { class: 'mw-shape-fill', width: w, height: h });
+      paint(block, 'fill', style.fill);
+      g.appendChild(block);
+    }
     paint(shape, 'fill', 'none');
     paint(shape, 'stroke', style.shapeColor);
     shape.setAttribute('stroke-width', '2');
     shape.setAttribute('stroke-linecap', 'round');
     shape.setAttribute('stroke-linejoin', 'round');
   } else if (style.shape === 'singleQuote' || style.shape === 'doubleQuote') {
+    if (style.fill) {
+      const block = el(doc, 'rect', { class: 'mw-shape-fill', width: w, height: h });
+      paint(block, 'fill', style.fill);
+      g.appendChild(block);
+    }
     paint(shape, 'fill', style.shapeColor);
     paint(shape, 'stroke', 'none');
   } else {
@@ -401,6 +415,12 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
     points = [{ x: a.x, y: a.y + c.join }, a, b];
     shape = 'arc';
   }
+  // the elbows of tree charts take the corners of the file's branch form: rounded, or a full arc for curves (XMind 27,
+  // tree.branch-aligned.*.btt without a theme)
+  if (!c.fixed && c.shape === 'elbow' && c.points.length === 3) {
+    if (override === 'rounded-elbow') shape = 'rounded-elbow';
+    else if (override === 'curve' && !hasTopicTheme(ctx.env.theme)) shape = 'arc';
+  }
   // "bight" leaves from the middle of the side, not from the fan start of the plain curve
   if (tangent && lineClass?.toLowerCase() === 'bight' && parent) {
     const pr = parent.rect;
@@ -425,6 +445,19 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
       const before = points.slice(0, -1).map((p, i, all) => (i === all.length - 1 && i > 0 && Math.abs(p.y - last.y) < 0.5 ? { ...p, y: endY } : p));
       points = [...before, { x: last.x, y: endY }];
     }
+  }
+  // XMind 27 draws the line classes arrowedCurve, brace, timeline and none the same way (Pruefungen-Test.xmind): one
+  // straight line from the parent's side, level with the child as far as the side reaches, to the middle of the
+  // child (of its underline when it has one)
+  if (lineClass && DIAGONAL_CLASSES.has(lineClass.toLowerCase()) && !c.fixed && axis !== 'v' && parent && c.shape !== 'bracket') {
+    const pr = parent.rect;
+    const cr = child.rect;
+    const right = cr.x + cr.width / 2 >= pr.x + pr.width / 2;
+    const under = style.shape === 'underline' || style.shape === 'doubleUnderline';
+    const endY = under ? cr.y + cr.height : cr.y + cr.height / 2;
+    points = [{ x: right ? pr.x + pr.width : pr.x, y: Math.min(pr.y + pr.height, Math.max(pr.y, endY)) }, { x: cr.x + cr.width / 2, y: endY }];
+    shape = 'straight';
+    tangent = undefined;
   }
   // XMind "fold": one straight diagonal from the parent to the start of the child's underline, which carries on as the
   // line under the child (Lebensmittel Einkaufsliste). Trees and org charts (axis 'v') keep their elbows.
@@ -854,7 +887,7 @@ function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SV
     [props['arrow-begin-class'], start, ends ? (ends[1] as Point) : straight ? end : cp0],
   ];
   for (const [kind, tip, from] of heads) {
-    const ah = arrowHead(kind ?? '', tip, Math.atan2(tip.y - from.y, tip.x - from.x), 7 + width * 1.5);
+    const ah = arrowHead(kind ?? '', tip, Math.atan2(tip.y - from.y, tip.x - from.x), 6 + width * 3);
     if (!ah) continue;
     const e = el(ctx.doc, 'path', { class: 'mw-arrow', d: ah.d, 'stroke-width': width, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
     paint(e, 'stroke', color);

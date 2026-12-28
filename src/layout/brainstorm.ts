@@ -13,7 +13,7 @@ import { gridColumns } from './grid';
  * boxes start 93px below the top, 33px in, are at least 164x45 and 30px apart. They wrap when the boxes alone (not their
  * children) no longer fit into the 359px between the paddings; the column grows when the children need more room.
  *
- * shortcut: the root title is drawn above the grid like the grid structure does; whether XMind shows one is unknown.
+ * The central topic is not drawn (XMind 27 shows only the cells).
  */
 export const BRAINSTORM_IDS = ['org.xmind.ui.grid.brainstorming.root'];
 
@@ -108,14 +108,17 @@ export const brainstormEngine: LayoutEngine = {
     const rootW = typeof topic.extra['customWidth'] === 'number' ? topic.extra['customWidth'] : 0;
     const titleW = Math.max(rootW, title.width);
     const titleRect: Rect = { x: origin.x - titleW / 2, y: origin.y - title.height / 2, width: titleW, height: title.height };
+    // XMind 27 does not draw the central topic of a brainstorming grid (screenshot at 100 %): it keeps a thin box on the
+    // grid's top edge, so it can still be selected from the keyboard and holds the place of the map's centre
     const placedRoot = ctx.result.topics.get(topic.id);
     if (placedRoot) {
-      placedRoot.rect = titleRect;
+      placedRoot.rect = { x: titleRect.x, y: titleRect.y + titleRect.height - 1, width: titleRect.width, height: 1 };
+      placedRoot.look = 'hidden';
       if (rootW) placedRoot.textWidth = rootW;
     }
 
     const left = origin.x - width / 2;
-    const top = titleRect.y + titleRect.height + 12;
+    const top = titleRect.y + titleRect.height;
     const lines: Rect[] = [];
     let y = top;
     for (let ri = 0; ri < rowCount; ri++) {
@@ -159,8 +162,8 @@ export const brainstormEngine: LayoutEngine = {
       kind: 'grid',
       look: 'brainstorm',
       lineWidth: 1,
-      rect: { x: Math.min(left, titleRect.x), y: titleRect.y, width: Math.max(left + width, titleRect.x + titleW) - Math.min(left, titleRect.x), height: titleRect.height + 12 + height },
-      title: titleRect,
+      rect: { x: left, y: top, width, height },
+      title: { x: left, y: top, width: 0, height: 0 },
       lines,
       columns: [],
       rows: [],

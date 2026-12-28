@@ -49,8 +49,8 @@ export interface PlacedTopic {
   textInset?: number;
   /** Table title: markers at this distance from the left edge, text centred. */
   markersAside?: number;
-  /** Brainstorming grid: `title` is a cell's name, `card` a box with a black shadow. */
-  look?: 'title' | 'card';
+  /** Brainstorming grid: `title` is a cell's name, `card` a box with a black shadow, `hidden` the central topic XMind does not draw. */
+  look?: 'title' | 'card' | 'hidden';
   /** True when hidden by a folded ancestor. Hidden topics are not in the result. */
 }
 

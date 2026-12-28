@@ -63,6 +63,32 @@ export function staticPalette(dark: boolean): Palette {
 }
 
 export type ShapeKind =
+  | 'waterdrop'
+  | 'shield'
+  | 'star'
+  | 'heart'
+  | 'flag'
+  | 'label'
+  | 'bookmark'
+  | 'card'
+  | 'shadowCard'
+  | 'cutDiamond'
+  | 'trapezoid'
+  | 'ellipticRect'
+  | 'singleBreakAngle'
+  | 'roundBracket'
+  | 'curlyBracket'
+  | 'squareQuote'
+  | 'fatLeftArrow'
+  | 'fatRightArrow'
+  | 'database'
+  | 'delay'
+  | 'document'
+  | 'multiDocument'
+  | 'manualInput'
+  | 'manualOperation'
+  | 'offPageReference'
+  | 'predefinedProcess'
   | 'roundedRect'
   | 'rect'
   | 'ellipse'
@@ -119,9 +145,9 @@ export interface ResolvedStyle {
   /** The topic (or its theme role) names an arrow end itself; otherwise the line takes the parent's. */
   arrowEndSet: boolean;
   tapered: boolean;
-  /** Underline shapes with a hand-drawn fill pattern ("crossing", "hachure") still show their fill block, like XMind. */
+  /** Underline shapes that still show their fill block: a hand-drawn fill pattern ("crossing", "hachure"), or a fill set on the topic itself (XMind 27; a theme's fill on an underline topic shows no block). */
   filledUnderline: boolean;
-  /** Colour of the bracket and quote shapes: the theme fill (even when the pattern is none), else the branch line colour. */
+  /** Colour of the bracket and quote shapes: an explicit border colour, else the theme fill (even when the pattern is none), else the branch line colour. */
   shapeColor: string;
   opacity: number;
 }
@@ -263,6 +289,22 @@ function standsOut(c: string, bg: string | undefined): boolean {
   return Math.abs(lum(a) - lum(b)) >= 0.3;
 }
 
+/**
+ * The other topic shapes of XMind 27 (ids lower-cased), checked against an XMind 27 screenshot of every shape
+ * (Pruefungen-Test.xmind). XMind 27 draws several old ids as a plain rectangle: cloud, newcloud, leaf, callout,
+ * noBorder, doubleroundedangle, singlebreakanglewithline, matrixMain and the hand-drawn ones.
+ */
+const SHAPE_ALIASES: Record<string, ShapeKind> = {
+  waterdrop: 'waterdrop', shield: 'shield', star: 'star', heart: 'heart', flag: 'flag', label: 'label', bookmark: 'bookmark',
+  card: 'card', shadowcard: 'shadowCard', cutdiamond: 'cutDiamond', trapezoid: 'trapezoid', ellipticrectangle: 'ellipticRect',
+  singlebreakangle: 'singleBreakAngle', roundbracket: 'roundBracket', curlybracket: 'curlyBracket', squarequote: 'squareQuote',
+  fatleftarrow: 'fatLeftArrow', fatrightarrow: 'fatRightArrow', database: 'database', delay: 'delay', document: 'document',
+  multidocument: 'multiDocument', manualinput: 'manualInput', manualoperation: 'manualOperation', offpagereference: 'offPageReference',
+  predefinedprocess: 'predefinedProcess', data: 'parallelogram', decision: 'diamond', onpagereference: 'circle', simplecloud: 'cloud',
+  newcloud: 'rect', leaf: 'rect', callout: 'rect', noborder: 'rect', doubleroundedangle: 'rect', singlebreakanglewithline: 'rect',
+  matrixmain: 'rect', handdrawnrect: 'rect', handdrawnroundedrect: 'rect', handdrawnellipse: 'rect', handdrawnunderline: 'rect',
+};
+
 export function shapeKind(id: string | undefined): ShapeKind | undefined {
   if (!id) return undefined;
   const k = (id.split('.').pop() ?? '').toLowerCase();
@@ -292,7 +334,7 @@ export function shapeKind(id: string | undefined): ShapeKind | undefined {
     case 'roundedhexagon':
       return 'roundedHexagon';
     case 'cloud':
-      return 'cloud';
+      return 'rect'; // XMind 27 draws the old cloud id as a rectangle; `simpleCloud` is its cloud
     case 'stadium':
     case 'capsule':
       return 'stadium';
@@ -311,7 +353,7 @@ export function shapeKind(id: string | undefined): ShapeKind | undefined {
     case 'none':
       return 'none';
     default:
-      return undefined;
+      return SHAPE_ALIASES[k];
   }
 }
 
@@ -578,7 +620,9 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   const headClass = role === 'sub' ? rootOf(env, topic)?.structureClass : undefined;
   const depthOf = env.index.depth.get(topic.id) ?? 0;
   const inBrainstorm = (headClass === 'org.xmind.ui.grid.brainstorming.root' && depthOf >= 3) || (headClass === 'org.xmind.ui.grid' && depthOf >= 2) || (!!headClass && /\.timeline\.(sided\.)?horizontal(\.rtl)?$/.test(headClass) && depthOf >= 2);
-  const shape = shapeKind(get('shape-class')) ?? (inBrainstorm ? 'underline' : 'roundedRect');
+  // XMind 27 without a theme draws sub-topics as text on an underline (every screenshot of the test files)
+  const themelessSub = role === 'sub' && !hasTopicTheme(env.theme);
+  const shape = shapeKind(get('shape-class')) ?? (inBrainstorm || themelessSub ? 'underline' : 'roundedRect');
   const underlined = shape === 'underline' || shape === 'doubleUnderline';
   const bwRaw = get('border-line-width');
   const bcRaw = get('border-line-color');
@@ -624,8 +668,9 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
     arrowEnd: get('arrow-end-class') ?? inheritedProp(env, topic, 'arrow-end-class') ?? 'none',
     arrowEndSet: get('arrow-end-class') !== undefined,
     tapered: (env.index.map['line-tapered'] ?? 'none') === 'tapered' || get('line-tapered') === 'tapered',
-    shapeColor: fillRaw && fillRaw !== 'none' && (parseColor(fillRaw)?.a ?? 1) > 0 ? normColor(fillRaw) : lineColor,
-    filledUnderline: underlined && fill !== null && ['crossing', 'hachure'].includes(get('fill-pattern') ?? ''),
+    // an explicit border colour wins (XMind 27, Pruefungen-Test.xmind: blue brackets on a pale fill); else the theme fill, else the line
+    shapeColor: isSet(bcRaw) ? normColor(bcRaw) : fillRaw && fillRaw !== 'none' && (parseColor(fillRaw)?.a ?? 1) > 0 ? normColor(fillRaw) : lineColor,
+    filledUnderline: underlined && fill !== null && (['crossing', 'hachure'].includes(get('fill-pattern') ?? '') || (isSet(ownFill) && ownFill !== 'none' && topic.style?.properties['fill-pattern'] !== 'none')),
     opacity: Number(get('svg:opacity') ?? 1) || 1,
   };
 }

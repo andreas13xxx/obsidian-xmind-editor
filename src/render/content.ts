@@ -1,6 +1,7 @@
 import type { Size, TopicRole } from '../layout/types';
 import type { StyleProps, Topic } from '../model/types';
 import { type ResolvedStyle, applyTextTransform, isSet, normColor, pick, toPx } from './style';
+import { SHAPE_SIZE } from './shapes';
 
 /** Measures text width in px for a CSS font shorthand. Same instance for layout and drawing. */
 export type TextWidthFn = (text: string, font: string) => number;
@@ -333,7 +334,8 @@ export function layoutContent(input: ContentInput, width: TextWidthFn): ContentL
   // bracket and quote shapes need room beside the text
   const quoteRoom = style.shape === 'singleBookQuote' || style.shape === 'doubleBookQuote' || style.shape === 'squareBracket' ? 12 : style.shape === 'singleQuote' || style.shape === 'doubleQuote' ? 32 : 0;
   const stackRoom = style.shape === 'stack' ? 7 : 0;
-  const W = stackRoom + Math.max(contentW + padX * 2 + quoteRoom * 2, style.shape === 'circle' ? contentH + padY * 2 : 0);
+  const size = SHAPE_SIZE[style.shape];
+  const W = stackRoom + (size?.room ?? 0) * 2 + Math.max(contentW + padX * 2 + quoteRoom * 2, style.shape === 'circle' ? contentH + padY * 2 : 0);
   // a hexagon needs room above and below the text for its pointed ends (Steps of Problem solving.xmind: 205px high for 3 lines)
   const H = contentH + padY * 2 + stackRoom + (style.shape === 'roundedHexagon' && role === 'central' ? 56 : 0);
   // ellipse-like shapes need extra room for the text corners
@@ -342,6 +344,11 @@ export function layoutContent(input: ContentInput, width: TextWidthFn): ContentL
   let Hf = Math.round(H * (grow > 1 ? Math.min(grow, 1.2) : 1));
   // a circle is as wide as it is high (BCG-Matrix: bubbles with a declared width of 50 and two lines of text)
   if (style.shape === 'circle') Wf = Hf = Math.max(Wf, Hf);
+  if (size?.grow && declared === undefined) {
+    Wf = Math.round(Wf * size.grow);
+    Hf = Math.round(Hf * size.grow);
+  }
+  if (size?.aspect) Hf = Math.max(Hf, Math.round(Wf * size.aspect));
 
   const result: ContentLayout = { width: Wf, height: Hf, lines: [], markers: [], indicators: [], chips: [], padding: [padX, padY], below: chipsHeight ? chipsHeight + 3 : 0 };
   const left = (Wf - stackRoom - contentW) / 2;

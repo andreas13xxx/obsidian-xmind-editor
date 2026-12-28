@@ -151,8 +151,8 @@ describe('XMind 27 object shapes', () => {
   it('draws no head for arrow names XMind does not draw', async () => {
     const { arrowHead } = await import('../../src/render/shapes');
     const tip = { x: 0, y: 0 };
-    for (const k of ['triangle', 'antiTriangle', 'spearhead', 'dot', 'square', 'diamond', 'attached', 'herringbone', 'hook']) expect(arrowHead(`org.xmind.arrowShape.${k}`, tip, 0, 10), k).toBeDefined();
-    for (const k of ['none', 'normal', 'ring', 'squarering', 'doublearrow', 'eye']) expect(arrowHead(`org.xmind.arrowShape.${k}`, tip, 0, 10), k).toBeUndefined();
+    for (const k of ['triangle', 'antiTriangle', 'spearhead', 'dot', 'square', 'diamond', 'attached', 'herringbone', 'hook', 'doublearrow']) expect(arrowHead(`org.xmind.arrowShape.${k}`, tip, 0, 10), k).toBeDefined();
+    for (const k of ['none', 'normal', 'ring', 'squarering', 'eye']) expect(arrowHead(`org.xmind.arrowShape.${k}`, tip, 0, 10), k).toBeUndefined();
   });
 
   it('gives each summary shape its own bracket', async () => {

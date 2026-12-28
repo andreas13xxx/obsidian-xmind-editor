@@ -341,7 +341,12 @@ describe('XMind 27 variants', () => {
     expect(cy(get(r, 'b'))).toBeLessThan(cy(get(r, 'a')));
   });
 
-  it('a symmetric timeline sends a third of the sub-topics to the left', () => {
+  it('a symmetric stage sends half of its sub-topics left, from three on', async () => {
+    const { symmetricLeft } = await import('../../src/layout/flow');
+    expect([1, 2, 3, 4, 5, 6].map(symmetricLeft)).toEqual([0, 0, 1, 2, 2, 3]);
+  });
+
+  it('a symmetric timeline sends a sub-topic to the left', () => {
     const r = layoutSheet(sheetOf(tree('org.xmind.ui.timeline.through.symmetric.vertical')), options);
     expect(cx(get(r, 'a3'))).toBeLessThan(cx(get(r, 'a')));
     expect(cx(get(r, 'a1'))).toBeGreaterThan(cx(get(r, 'a')));

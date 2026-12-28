@@ -25,7 +25,6 @@ const CELL_H = 77;
 /** Space between a cell's edge and its content, measured on an XMind 27 screenshot (box 24px from the left edge, rows 36px above and below). */
 const CELL_PAD_X = 24;
 const CELL_PAD_Y = 18;
-const DEFAULT_COLUMNS = 3;
 /** A file may carry any number; more columns than this are not a grid anyone draws. */
 const MAX_COLUMNS = 64;
 const EXTENDED_STYLE = 'org.xmind.ui.extended-style';
@@ -40,10 +39,13 @@ export function extendedStyle(topic: Topic): Record<string, string> {
   return {};
 }
 
-/** Number of columns of a grid: the extended style of the central topic, at least 1. */
+/**
+ * Number of columns of a grid: the extended style of the central topic, at least 1. Without one XMind 27 makes the grid
+ * about square: 5 cells in 3 columns, 3 cells in 2 (Strukturen-Test-2.xmind, Pruefungen-Test.xmind).
+ */
 export function gridColumns(topic: Topic): number {
   const n = Number.parseInt(extendedStyle(topic)['grid-number-of-columns'] ?? '', 10);
-  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_COLUMNS) : DEFAULT_COLUMNS;
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_COLUMNS) : Math.max(1, Math.ceil(Math.sqrt(topic.children.attached.length)));
 }
 
 export const gridEngine: LayoutEngine = {
