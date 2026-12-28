@@ -1,6 +1,7 @@
 /** Public entry of the layout layer. */
 import type { Rect } from './types';
 import type { Sheet, Topic } from '../model/types';
+import { hasTopicTheme } from '../model/types';
 import { pathOf } from '../model/tree';
 import { LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
 import { BUILTIN_ENGINES, STRUCTURE_DEFS } from './engines';
@@ -123,6 +124,11 @@ function structureDefaultsOf(sheet: Sheet): LayoutOptions['structureDefaults'] {
 
 /** The sheet asks for "align by level" (root style or the theme's central topic): topics of one level are equally wide. */
 function alignsByLevel(sheet: Sheet): boolean {
+  return alignByLevelOf(sheet);
+}
+
+/** "Align by level" of a sheet: the central topic's own value, else its theme's ('actived' turns it on). */
+export function alignByLevelOf(sheet: Sheet): boolean {
   const own = sheet.rootTopic.style?.properties['alignment-by-level'];
   const theme = sheet.theme?.roles['centralTopic']?.properties['alignment-by-level'];
   return (own ?? theme) === 'actived';
@@ -145,7 +151,7 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
   const ctx = newContext({ ...options, structureDefaults: defaults });
   if (fixed) ctx.levelFixed = fixed;
   if (foldsRoot(sheet)) ctx.orgRootGap = 50;
-  if (!sheet.theme || Object.keys(sheet.theme.roles).every((k) => k === 'map')) ctx.freeArcs = true;
+  if (!hasTopicTheme(sheet.theme)) ctx.freeArcs = true;
   const root = sheet.rootTopic;
   const rootEngine = ctx.engineFor(root, defaults?.centralTopic ?? DEFAULT_STRUCTURE);
   const rootSpec = flowSpec(rootEngine);

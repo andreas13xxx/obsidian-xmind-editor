@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBoundary, addRelationship, addSummary, createCommandStack, findTopic, setExtendedStyle, setMapBackground, setNumbering, setObjectStyle, setTheme } from '../../src/model';
+import { addBoundary, addRelationship, addSummary, createCommandStack, findTopic, setExtendedStyle, setLegendVisible, setMapBackground, setNumbering, setObjectStyle, setTheme } from '../../src/model';
 import { THEME_PRESETS } from '../../src/features/themes';
 import { expectUndoRedo, makeWorkbook, sheetOf } from './helpers';
 
@@ -53,6 +53,16 @@ describe('sidebar operations', () => {
     expect(sheetOf(wb).theme?.roles['map']?.properties['svg:fill']).toBe('#112233');
     stack.execute(setMapBackground(S, undefined));
     expect(sheetOf(wb).theme?.roles['map']?.properties['svg:fill']).toBeUndefined();
+  });
+
+  it('shows and hides the legend and keeps its other data', () => {
+    const wb = makeWorkbook();
+    const stack = createCommandStack(wb);
+    sheetOf(wb).extra['legend'] = { position: { x: 1, y: 2 } };
+    expectUndoRedo(wb, setLegendVisible(S, true), stack);
+    expect(sheetOf(wb).extra['legend']).toEqual({ position: { x: 1, y: 2 }, visibility: 'visible' });
+    stack.execute(setLegendVisible(S, false));
+    expect((sheetOf(wb).extra['legend'] as { visibility: string }).visibility).toBe('hidden');
   });
 
   it('sets and removes the theme', () => {

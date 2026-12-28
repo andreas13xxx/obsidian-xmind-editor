@@ -111,8 +111,8 @@ export const gridEngine: LayoutEngine = {
         if (!cell) continue;
         const chart = charts.get(cell.id);
         if (chart) {
-          // the chart's own layout places the cell; it sits at the cell's left edge, vertically centred
-          place(ctx, chart, rect.x + CELL_PAD_X + chart.ext.l, rect.y + rect.height / 2 + (chart.ext.b - chart.ext.t) / 2);
+          // the chart's own layout places the cell; the whole chart sits at the cell's left edge, vertically centred
+          place(ctx, chart, rect.x + CELL_PAD_X + chart.ext.l, rect.y + rect.height / 2 + (chart.ext.t - chart.ext.b) / 2);
           const placed = ctx.result.topics.get(cell.id);
           if (placed) placed.parentId = topic.id;
           continue;

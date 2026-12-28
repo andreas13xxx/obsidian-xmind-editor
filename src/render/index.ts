@@ -1,6 +1,7 @@
 import { SPREADSHEET_ID, spreadsheetColumns } from '../layout/spreadsheet';
 import type { ConnectorShape, LayoutResult, MeasureFn, MeasureOpts, PlacedTopic, Rect, Size, TopicRole } from '../layout/types';
 import type { Point, Sheet, StyleProps, Topic, Workbook } from '../model/types';
+import { hasTopicTheme } from '../model/types';
 import { type TextWidthFn, DEFAULT_IMAGE, ICON, imageFit, layoutContent } from './content';
 import { LEGEND_HEAD, LEGEND_ROW, LEGEND_WIDTH, legendHeight, legendOf } from '../model/legend';
 import { drawIcon, indicatorIcon, markerIcon, progressIcon } from './icons';
@@ -419,7 +420,11 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
       const dir = last.x >= first.x ? 1 : -1;
       const trunkX = first.x + dir * Math.min(14, Math.abs(last.x - first.x) / 2);
       points = [first, { x: trunkX, y: first.y }, { x: trunkX, y: endY }, { x: last.x, y: endY }];
-    } else points = [...points.slice(0, -1), { x: last.x, y: endY }];
+    } else {
+      // a corner point level with the old end moves down with it, so the last leg stays flat (tree charts)
+      const before = points.slice(0, -1).map((p, i, all) => (i === all.length - 1 && i > 0 && Math.abs(p.y - last.y) < 0.5 ? { ...p, y: endY } : p));
+      points = [...before, { x: last.x, y: endY }];
+    }
   }
   // XMind "fold": one straight diagonal from the parent to the start of the child's underline, which carries on as the
   // line under the child (Lebensmittel Einkaufsliste). Trees and org charts (axis 'v') keep their elbows.
@@ -924,7 +929,7 @@ function drawGrid(ctx: DrawCtx): SVGGElement | undefined {
   // header cells take the title's fill (white without one); lines take the central topic's line colour
   const head = style.fill ?? mapBackground(env);
   // a grid without a theme is outlined in the colour of its title (XMind 27 screenshot: indigo)
-  const base = grid.kind === 'tree-table' ? style.borderColor ?? style.lineColor : grid.kind === 'grid' && !env.theme && style.fill ? style.fill : style.lineColor;
+  const base = grid.kind === 'tree-table' ? style.borderColor ?? style.lineColor : grid.kind === 'grid' && !hasTopicTheme(env.theme) && style.fill ? style.fill : style.lineColor;
   const g = el(doc, 'g', { class: 'mw-layer mw-grid' });
   // a table that sits inside another structure (a column of an org chart) is outlined in the colour of its own branch
   const lineColour = (owner: string | undefined): string => {

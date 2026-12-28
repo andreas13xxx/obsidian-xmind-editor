@@ -30,6 +30,7 @@ import {
   effectiveStructure,
   isGridStructure,
   gridColumns,
+  alignByLevelOf,
   setExtendedStyle,
   setMapBackground,
   setMapProp,
@@ -682,12 +683,16 @@ export class MindMapView extends FileView {
           const v = this.currentSheet().theme?.roles['map']?.properties['multi-line-colors'];
           return typeof v === 'string' && v !== 'none' && v.trim() !== '';
         })(),
-        // XMind's rainbow colours, used when the theme has no list of its own
+        // switching on uses XMind's rainbow colours (a theme's own list cannot come back once switched off)
         setRainbow: (on) => this.exec(() => setMapProp(this.sheetId, 'multi-line-colors', on ? RAINBOW : 'none')),
         tapered: this.currentSheet().theme?.roles['map']?.properties['line-tapered'] === 'tapered',
         setTapered: (on) => this.exec(() => setMapProp(this.sheetId, 'line-tapered', on ? 'tapered' : undefined)),
-        alignByLevel: this.currentSheet().rootTopic.style?.properties['alignment-by-level'] === 'actived',
-        setAlignByLevel: (on) => this.exec(() => setStyleProps(this.sheetId, [this.currentSheet().rootTopic.id], { 'alignment-by-level': on ? 'actived' : null })),
+        alignByLevel: alignByLevelOf(this.currentSheet()),
+        // switching off writes 'inactived' when the theme would turn it on, so the theme does not win
+        setAlignByLevel: (on) => {
+          const themeOn = this.currentSheet().theme?.roles['centralTopic']?.properties['alignment-by-level'] === 'actived';
+          this.exec(() => setStyleProps(this.sheetId, [this.currentSheet().rootTopic.id], { 'alignment-by-level': on ? 'actived' : themeOn ? 'inactived' : null }));
+        },
         legend: (this.currentSheet().extra['legend'] as { visibility?: string } | undefined)?.visibility === 'visible',
         setLegend: (on) => this.exec(() => setLegendVisible(this.sheetId, on)),
         dots: dotGrid,

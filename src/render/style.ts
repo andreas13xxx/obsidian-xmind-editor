@@ -1,5 +1,6 @@
 import type { TopicRole } from '../layout/types';
 import type { Sheet, StyleProps, Theme, Topic, Workbook } from '../model/types';
+import { hasTopicTheme } from '../model/types';
 
 /** Line patterns XMind 27 draws (`line-pattern`, `border-line-pattern`); hand-drawn variants map to their base pattern. */
 export type LinePattern = 'solid' | 'dashed' | 'dotted' | 'dash-dot' | 'dash-dot-dot';
@@ -618,7 +619,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
     patternNone: patternRaw === 'none',
     handDrawn,
     // a map without any theme is drawn like XMind's default look: curves from the central topic, rounded elbows below it
-    lineClass: lc ? (lc.split('.').pop() ?? lc) : env.theme === undefined && (role === 'central' || role === 'main' || role === 'sub') ? (role === 'central' ? 'curve' : 'roundedElbow') : undefined,
+    lineClass: lc ? (lc.split('.').pop() ?? lc) : !hasTopicTheme(env.theme) && (role === 'central' || role === 'main' || role === 'sub') ? (role === 'central' ? 'curve' : 'roundedElbow') : undefined,
     arrowBegin: get('arrow-begin-class') ?? 'none',
     arrowEnd: get('arrow-end-class') ?? inheritedProp(env, topic, 'arrow-end-class') ?? 'none',
     arrowEndSet: get('arrow-end-class') !== undefined,
