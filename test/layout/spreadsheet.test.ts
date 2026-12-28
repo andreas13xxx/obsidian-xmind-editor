@@ -101,3 +101,18 @@ describe('grid cell with sub-topics', () => {
     expect(a1.x + a1.width).toBeLessThanOrEqual(b.x + 1);
   });
 });
+
+describe('spreadsheet as a branch of a map', () => {
+  const cell = (t: string): ReturnType<typeof T> => T(t, [], { labels: ['Date'] });
+  const table = T('Schedule', [T('r1', [cell('c1')]), T('r2', [cell('c2')])], { structureClass: 'org.xmind.ui.spreadsheet' });
+  const root = T('Root', [T('A', [T('a1')]), table, T('B', [T('b1')]), T('C')], { structureClass: 'org.xmind.ui.map.unbalanced' });
+  const { result } = layoutSheetWithWarnings(sheetOf(root), options);
+
+  it('does not overlap the other branches', () => {
+    expect(overlappingPairs(result)).toEqual([]);
+  });
+
+  it('takes its column names from the labels of its cells', () => {
+    expect(result.grid?.columns.map((c) => c.title)).toEqual(['Date']);
+  });
+});

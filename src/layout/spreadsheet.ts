@@ -1,5 +1,5 @@
 import type { Point, Topic } from '../model/types';
-import type { LayoutContext, LayoutEngine, Rect } from './types';
+import type { LayoutContext, LayoutEngine, Rect, TopicRole } from './types';
 import { build, place } from './flow';
 import type { Node } from './flow';
 
@@ -32,8 +32,19 @@ const CELL_TEXT_W = COL_W - CELL_PAD * 2 - 20;
 const HEAD_TEXT_W = ROW_HEAD_W - 8;
 const ROW_PAD = 16;
 
-/** Column names from the extension; empty when the file has none. */
+/**
+ * Column names from the extension. A table written without it (ProjectTemplatex.xmind, from XMind 8) takes the
+ * distinct labels of its cells, in order of appearance; empty when there are none.
+ */
 export function spreadsheetColumns(topic: Topic): string[] {
+  const named = columnsOfExtension(topic);
+  if (named.length) return named;
+  const seen: string[] = [];
+  for (const row of topic.children.attached) for (const cell of row.children.attached) for (const l of cell.labels) if (!seen.includes(l)) seen.push(l);
+  return seen;
+}
+
+function columnsOfExtension(topic: Topic): string[] {
   const exts = topic.extra['extensions'];
   if (!Array.isArray(exts)) return [];
   for (const x of exts as Array<{ provider?: string; content?: unknown }>) {
@@ -52,9 +63,21 @@ function columnOf(kid: Topic, columns: string[]): number {
   return i < 0 ? 0 : i;
 }
 
-export const spreadsheetEngine: LayoutEngine = {
-  ids: [SPREADSHEET_ID],
-  layout(ctx: LayoutContext, topic: Topic, origin: Point): void {
+interface Plan {
+  rows: Topic[];
+  columns: string[];
+  hasCols: boolean;
+  cellSize: Map<string, { w: number; h: number; node?: Node; reach: number }>;
+  heads: Array<{ width: number; height: number }>;
+  headW: number;
+  colW: number[];
+  rowH: number[];
+  width: number;
+  height: number;
+  TITLE_H: number;
+}
+
+function plan(ctx: LayoutContext, topic: Topic, role: TopicRole): Plan {
     const rows = topic.children.attached;
     const names = spreadsheetColumns(topic);
     // cells without named columns still need a column to sit in
@@ -75,7 +98,7 @@ export const spreadsheetEngine: LayoutEngine = {
       }
     }
     const heads = rows.map((r) => ctx.measure(r, 'main', hasCols ? { textWidth: HEAD_TEXT_W } : undefined));
-    const rootSize = ctx.measure(topic, 'central');
+    const rootSize = ctx.measure(topic, role);
     // Without columns (an empty table) the rows are as wide as the widest row head or the title.
     const headW = hasCols ? ROW_HEAD_W : Math.max(rootSize.width, ...heads.map((h) => h.width + 24));
     // a column is widened by the widest chart in it
@@ -85,7 +108,7 @@ export const spreadsheetEngine: LayoutEngine = {
       return w;
     });
     const width = headW + colW.reduce((a, b) => a + b, 0);
-    const title = ctx.measure(topic, 'central', { textWidth: width - 48 });
+    const title = ctx.measure(topic, role, { textWidth: width - 48 });
     const TITLE_H = Math.max(MIN_TITLE_H, title.height);
 
     const rowH = rows.map((row, i) => {
@@ -99,9 +122,23 @@ export const spreadsheetEngine: LayoutEngine = {
     });
     const height = TITLE_H + HEADER_H + rowH.reduce((a, b) => a + b, 0);
 
+    return { rows, columns, hasCols, cellSize, heads, headW, colW, rowH, width, height, TITLE_H };
+}
+
+export const spreadsheetEngine: LayoutEngine = {
+  ids: [SPREADSHEET_ID],
+  /** The whole table, so a parent structure can reserve the room (a table as a branch of a map). */
+  size(ctx: LayoutContext, topic: Topic, role: TopicRole) {
+    const p = plan(ctx, topic, role);
+    return { width: p.width, height: p.height };
+  },
+  /** `origin` is the centre of the title bar of the central topic; of the whole table for a table inside another structure. */
+  layout(ctx: LayoutContext, topic: Topic, origin: Point): void {
+    const role = ctx.result.topics.get(topic.id)?.role ?? 'central';
+    const { rows, columns, hasCols, cellSize, headW, colW, rowH, width, height, TITLE_H } = plan(ctx, topic, role);
     // the table is centred on the origin horizontally, the title bar is centred on it vertically
     const left = origin.x - width / 2;
-    const top = origin.y - TITLE_H / 2;
+    const top = role === 'central' ? origin.y - TITLE_H / 2 : origin.y - height / 2;
     const table: Rect = { x: left, y: top, width, height };
 
     const titleRect: Rect = { x: left, y: top, width, height: TITLE_H };
@@ -175,6 +212,19 @@ export const spreadsheetEngine: LayoutEngine = {
       }
       y += h;
     });
+    const before = ctx.result.grid;
+    if (before && before.kind === undefined) {
+      // several tables on one sheet (a table as a branch of a map): keep the headers and rows of every one
+      const x1 = Math.min(before.rect.x, table.x), y1 = Math.min(before.rect.y, table.y);
+      const x2 = Math.max(before.rect.x + before.rect.width, table.x + table.width);
+      const y2 = Math.max(before.rect.y + before.rect.height, table.y + table.height);
+      before.rect = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+      before.moreTitles = [...(before.moreTitles ?? []), titleRect];
+      before.moreTitleOwners = [...(before.moreTitleOwners ?? []), topic.id];
+      before.columns.push(...grid.columns);
+      before.rows.push(...grid.rows);
+      return;
+    }
     ctx.result.grid = grid;
   },
 };

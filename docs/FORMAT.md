@@ -52,7 +52,7 @@ The central topic is a title above the grid (`customWidth` = title width). Its a
 A converted XMind 8 file keeps tasks as extension `org.xmind.ui.taskInfo` with a list of `{name, content}`: `start-date` (`2015-04-16`), `duration` (`2d`, `2h`), `assigned-to`; progress and priority are markers (`task-start|oct|quarter|3quar|done`, `priority-1..3`). Not shown by Map Weaver yet.
 
 ## XMind 8 themes
-`svg:fill: "$none$"` means no fill (ProjectTemplatex.xmind). A table (`spreadsheet`) as a branch of a map is not laid out beside the other branches yet: it overlaps them.
+`svg:fill: "$none$"` means no fill (ProjectTemplatex.xmind). A table (`spreadsheet`) can be a branch of a map; written without the `columns` extension (XMind 8), its column names are the labels of its cells, which XMind does not draw on the cells.
 
 ## Structures XMind knows that we do not lay out
 `logic-chart.right|left` (alias?), `timeline.horizontal.up|down|rtl`, `timeline.sided.horizontal.rtl`, `timeline.vertical.btt`, `timeline.through.vertical.btt`, `timeline.through.symmetric.vertical(.btt)`, `tree.right|left.btt`, `tree.branch-aligned.left|right(.btt)`, `map.unbalanced.symmetric`, `map.floating(.clockwise|.anticlockwise)`, `treetable.righttitle|bottomtitle`, `grid.brainstorming.root`.
