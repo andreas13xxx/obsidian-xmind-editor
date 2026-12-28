@@ -14,7 +14,7 @@ const LINE_HEIGHT = 1.3;
  * Veranstaltungsorte" ~320px stays on one line, the central "Planen Sie eine große
  * Technologiekonferenz" breaks after "große").
  */
-export const DEFAULT_TEXT_WIDTH: Record<TopicRole, number> = { central: 400, main: 300, sub: 300, floating: 300, callout: 300, summary: 300 };
+export const DEFAULT_TEXT_WIDTH: Record<TopicRole, number> = { central: 300, main: 300, sub: 300, floating: 300, callout: 300, summary: 300 };
 const PAD: Record<TopicRole, [number, number]> = { central: [24, 15], main: [16, 8], sub: [10, 5], floating: [8, 7], callout: [14, 8], summary: [12, 6] };
 export const MAX_IMAGE = 240;
 /** Longest edge of an image that sits beside the text (align left/right). */
@@ -233,7 +233,7 @@ export function layoutContent(input: ContentInput, width: TextWidthFn): ContentL
   // a declared width is the width of the whole box, padding included (Organisation.xmind: "MARKETINGABTEILUNG" is cut at 213px)
   const declared = topic.customWidth !== undefined ? Math.max(1, topic.customWidth - padX * 2) : undefined;
   const maxText = Math.max(declared !== undefined && !sideAlign ? 1 : 40, (declared ?? input.textWidth ?? DEFAULT_TEXT_WIDTH[role]) - sideW);
-  const lines = wrapRuns(titleRuns(topic, style), maxText, width, topic.customWidth !== undefined);
+  const lines = wrapRuns(titleRuns(topic, style), maxText, width, topic.customWidth !== undefined || role === 'central');
   const textW = sideAlign && declared !== undefined ? maxText : declared ?? Math.max(0, ...lines.map((l) => l.width));
   const textH = lines.reduce((s, l) => s + l.height, 0);
 

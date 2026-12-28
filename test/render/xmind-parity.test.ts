@@ -18,15 +18,17 @@ function content(title: string, role: 'central' | 'main' | 'sub', width = fakeWi
 }
 
 describe('title wrapping', () => {
-  it('breaks only between words and keeps a word wider than the limit whole', () => {
+  it('breaks only between words, and cuts a word wider than the limit in the central topic', () => {
     const c = content('Planen Sie eine große Technologiekonferenz', 'central');
     const lines = c.lines.map((l) => l.line.pieces.map((p) => p.text).join(''));
     for (const l of lines) for (const word of l.split(' ')) expect('Planen Sie eine große Technologiekonferenz'.split(' ')).toContain(word);
     expect(lines.length).toBeGreaterThan(1);
-    // 20 chars at 40px * 0.5 = 400 wide plus padding: the box grows instead of splitting the word
+    // 20 chars at 40px * 0.5 = 400 wide: the central topic is 300 wide at most, so XMind cuts the word (Geschäftsplan.xmind: "GESCHÄFTS" / "PLAN")
     const wide = content('Technologiekonferenz', 'central', (t, f) => fakeWidth(t, f) * 2);
-    expect(wide.lines).toHaveLength(1);
-    expect(wide.width).toBeGreaterThan(400);
+    expect(wide.lines.length).toBeGreaterThan(1);
+    // other topics keep a long word whole and grow the box
+    const sub = content('Technologiekonferenz', 'sub', (t, f) => fakeWidth(t, f) * 2);
+    expect(sub.lines).toHaveLength(1);
   });
   it('applies uppercase before measuring', () => {
     // uppercase letters are twice as wide here: "ab cd" fits one line, "AB CD" must wrap

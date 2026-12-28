@@ -396,6 +396,17 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
     shape = 'straight';
     tangent = undefined;
   }
+  // "fold" below or above the central topic of an org chart (Organisation.xmind): a diagonal from the topic's edge to a point
+  // short of the child, then straight on to the child
+  if (shape === 'fold' && !c.fixed && axis === 'v' && parent?.role === 'central' && points.length === 2) {
+    const [from, to] = points as [Point, Point];
+    if (Math.abs(from.x - to.x) > 1) {
+      const dy = to.y - from.y;
+      points = [from, { x: to.x, y: to.y - dy * 0.27 }, to];
+      shape = 'straight';
+      tangent = undefined;
+    }
+  }
   // "rounded fold" of the central topic (Geschäftsplan.xmind): a curve that leaves the top or bottom edge near the corner and
   // arrives level at the child; children beside the topic leave from the middle of its side
   let customD: string | undefined;

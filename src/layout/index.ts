@@ -89,6 +89,12 @@ function alignsByLevel(sheet: Sheet): boolean {
   return (own ?? theme) === 'actived';
 }
 
+/** The central topic's branches use the plain "fold" form (a diagonal), which XMind spaces further apart in org charts. */
+function foldsRoot(sheet: Sheet): boolean {
+  const cls = sheet.rootTopic.style?.properties['line-class'] ?? sheet.theme?.roles['centralTopic']?.properties['line-class'];
+  return typeof cls === 'string' && /\.fold$/i.test(cls);
+}
+
 export function layoutSheetWithWarnings(sheet: Sheet, options: LayoutOptions): LayoutOutcome {
   const first = layoutOnce(sheet, options);
   if (!alignsByLevel(sheet)) return first.outcome;
@@ -99,6 +105,7 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
   const defaults = options.structureDefaults ?? structureDefaultsOf(sheet);
   const ctx = newContext({ ...options, structureDefaults: defaults });
   if (fixed) ctx.levelFixed = fixed;
+  if (foldsRoot(sheet)) ctx.orgRootGap = 50;
   const root = sheet.rootTopic;
   const rootEngine = ctx.engineFor(root, defaults?.centralTopic ?? DEFAULT_STRUCTURE);
   const rootSpec = flowSpec(rootEngine);
