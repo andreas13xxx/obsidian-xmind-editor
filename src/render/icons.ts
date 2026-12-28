@@ -35,7 +35,20 @@ const COLORS: Record<string, string> = {
   white: '#ffffff',
 };
 
-const PRIORITY = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'gray', 'dark-gray', 'navy'];
+/**
+ * Colours of the round markers (priority, flag, tag, task), read off XMind 27 screenshots. XMind puts every one of these
+ * in a circle.
+ */
+const XM = {
+  red: '#ff4d4f', orange: '#ff9f45', yellow: '#f2c200', green: '#1fbf84', blue: '#5b7cfa', 'dark-blue': '#2b7de9', purple: '#6a4fc9', 'dark-purple': '#6a4fc9',
+  gray: '#9a9a9a', grey: '#9a9a9a', 'dark-gray': '#5f6b86', 'dark-green': '#1f9d8a', slate: '#86aab0', 'slate-light': '#86b0ae',
+} as const;
+const PRIORITY: string[] = [XM.red, XM.orange, XM.yellow, XM.green, XM.blue, XM.purple, XM.gray, XM.slate, XM['slate-light']];
+/** Longest key first, so "dark-blue" is not read as "blue". */
+function xmColor(id: string, fallback: string = colorOf(id)): string {
+  const hit = Object.keys(XM).sort((a, b) => b.length - a.length).find((k) => id.includes(k));
+  return hit ? XM[hit as keyof typeof XM] : fallback;
+}
 const WHITE = '#ffffff';
 
 function colorOf(rest: string, fallback = '#868e96'): string {
@@ -53,18 +66,21 @@ const text = (s: string, a: Attr = {}): IconShape => ({
   text: s,
 });
 
-function pie(fraction: number): IconShape[] {
-  const out: IconShape[] = [circle(8, 8, 6.5, { fill: WHITE, stroke: '#868e96', 'stroke-width': 1.4 })];
+function pie(fraction: number, start = false): IconShape[] {
+  const green = XM.green;
   if (fraction >= 1) {
-    out.push(
-      circle(8, 8, 6.5, { fill: '#2f9e44', stroke: '#2f9e44', 'stroke-width': 1.4 }),
-      path('M4.8 8.2l2.3 2.3 4.2-4.6', { fill: 'none', stroke: WHITE, 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
-    );
-  } else if (fraction > 0) {
+    return [
+      circle(8, 8, 7, { fill: green }),
+      path('M4.6 8.2l2.4 2.4 4.4-4.8', { fill: 'none', stroke: WHITE, 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+    ];
+  }
+  const out: IconShape[] = [circle(8, 8, 6.6, { fill: WHITE, stroke: green, 'stroke-width': 1.2 })];
+  if (start) out.push(path('M6.3 5.2L11 8l-4.7 2.8z', { fill: green, stroke: green, 'stroke-width': 0.8, 'stroke-linejoin': 'round' }));
+  else if (fraction > 0) {
     const ang = fraction * Math.PI * 2 - Math.PI / 2;
-    const x = 8 + 5.2 * Math.cos(ang);
-    const y = 8 + 5.2 * Math.sin(ang);
-    out.push(path(`M8 8V2.8A5.2 5.2 0 ${fraction > 0.5 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}z`, { fill: '#868e96' }));
+    const x = 8 + 4.6 * Math.cos(ang);
+    const y = 8 + 4.6 * Math.sin(ang);
+    out.push(path(`M8 8V3.4A4.6 4.6 0 ${fraction > 0.5 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}z`, { fill: green }));
   }
   return out;
 }
@@ -112,7 +128,7 @@ function star(color: string): IconShape[] {
   return [{ t: 'polygon', a: { points: pts.join(' '), fill: color, stroke: color, 'stroke-linejoin': 'round', 'stroke-width': 0.6 } }];
 }
 
-const GLYPH_COLOR: Record<string, string> = { plus: '#2f9e44', minus: '#e5484d', question: '#1c7ed6', exclam: '#e5484d', info: '#1c7ed6', wrong: '#e5484d', right: '#2f9e44', pause: '#868e96' };
+const GLYPH_COLOR: Record<string, string> = { plus: '#2f9e44', minus: '#e5484d', question: '#1c7ed6', exclam: '#e5484d', attention: XM.orange, info: XM.slate, wrong: '#e5484d', right: '#2f9e44', pause: '#868e96' };
 
 function symbol(name: string): IconShape[] | undefined {
   const key = Object.keys(GLYPH_COLOR).find((k) => name.includes(k));
@@ -130,6 +146,7 @@ function symbol(name: string): IconShape[] | undefined {
       out.push(text('?'));
       break;
     case 'exclam':
+    case 'attention':
       out.push(text('!'));
       break;
     case 'info':
@@ -205,19 +222,25 @@ export function markerIcon(markerId: string): Icon {
   const pm = /^priority-(\d)$/.exec(id);
   if (pm) {
     const n = Number(pm[1]);
-    shapes = [circle(8, 8, 7, { fill: COLORS[PRIORITY[n - 1] ?? 'gray'] as string }), text(String(n))];
-  } else if (id in TASK) shapes = pie(TASK[id] as number);
+    shapes = [circle(8, 8, 7.2, { fill: PRIORITY[n - 1] ?? XM.gray }), text(String(n), { y: 11.6, 'font-size': 10.5 })];
+  } else if (id in TASK) shapes = pie(TASK[id] as number, id === 'task-start');
   else if (id.startsWith('smiley')) shapes = smiley(id);
   else if (id.startsWith('flag')) {
-    const c = colorOf(id);
-    shapes = [path('M3.4 1.6V15', { stroke: '#495057', 'stroke-width': 1.3, 'stroke-linecap': 'round', fill: 'none' }), path('M3.8 2.4H13L10.6 5.6 13 8.8H3.8z', { fill: c })];
+    // a round badge with a flag in it; the two dark tones are pale badges with a coloured flag
+    const c = xmColor(id);
+    const pale = id.includes('dark-gray') || id.includes('dark-green');
+    const flag = 'M5.4 3.6V12.6M5.4 4H11.2L9.4 6.2 11.2 8.4H5.4';
+    shapes = [
+      circle(8, 8, 7.2, { fill: pale ? (id.includes('dark-gray') ? '#e6e9f0' : '#e3f3ef') : c }),
+      path(flag, { fill: pale ? c : WHITE, stroke: pale ? c : WHITE, 'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+    ];
   } else if (id.startsWith('star')) shapes = star(colorOf(id, '#f5c400'));
   else if (id.startsWith('people') || id.startsWith('man') || id.startsWith('woman')) {
     const c = colorOf(id);
     shapes = [circle(8, 4.8, 3, { fill: c }), path('M2.2 15a5.8 5.8 0 0 1 11.6 0z', { fill: c })];
   } else if (id.startsWith('arrow')) shapes = arrow(id);
-  else if (id.startsWith('tag-')) shapes = [circle(8, 8, 6.2, { fill: colorOf(id, '#868e96') })];
-  else if (id in GLYPH_ALIAS || /(^|_|-)simbol-/.test(id) || /^symbol-(plus|minus|question|exclam|info|wrong|right|pause)$/.test(normalizeId(id))) {
+  else if (id.startsWith('tag-')) shapes = [circle(8, 8, 6.6, { fill: xmColor(id), stroke: '#ffffff', 'stroke-opacity': 0.7, 'stroke-width': 1 })];
+  else if (id in GLYPH_ALIAS || /(^|_|-)simbol-/.test(id) || /^symbol-(plus|minus|question|exclam|attention|info|wrong|right|pause)$/.test(normalizeId(id))) {
     shapes = symbol(GLYPH_ALIAS[id] ?? normalizeId(id));
   } else if (normalizeId(id) in EMOJI) shapes = emojiIcon(EMOJI[normalizeId(id)] as string);
   else if (id.includes('symbol')) shapes = symbol(id);
