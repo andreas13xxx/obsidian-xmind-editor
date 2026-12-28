@@ -207,6 +207,25 @@ export function setStructure(sheetId: string, topicIds: readonly string[], struc
   });
 }
 
+/** Sets one value of a topic's `org.xmind.ui.extended-style` extension (grid columns and cell styles). */
+export function setExtendedStyle(sheetId: string, topicIds: readonly string[], key: string, value: string | undefined): Command {
+  return topicsEdit('Set extended style', sheetId, topicIds, (t) => {
+    const raw = t.extra['extensions'];
+    const exts = (Array.isArray(raw) ? raw : []) as Array<{ provider?: string; content?: unknown }>;
+    let ext = exts.find((x) => x?.provider === 'org.xmind.ui.extended-style');
+    if (!ext) {
+      if (value === undefined) return;
+      ext = { provider: 'org.xmind.ui.extended-style', content: {} };
+      exts.push(ext);
+    }
+    const content = (ext.content && typeof ext.content === 'object' ? ext.content : {}) as Record<string, string>;
+    if (value === undefined) delete content[key];
+    else content[key] = value;
+    ext.content = content;
+    t.extra['extensions'] = exts;
+  });
+}
+
 /** Fixed width of the topics in px (XMind: the text wraps at it); undefined gives the width back to the text. */
 export function setCustomWidth(sheetId: string, topicIds: readonly string[], width: number | undefined): Command {
   return topicsEdit('Set width', sheetId, topicIds, (t) => {

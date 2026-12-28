@@ -910,15 +910,13 @@ function placeNode(ctx: LayoutContext, node: Node, cx: number, cy: number, paren
       place(ctx, k, cx + k.rx, cy + k.ry, node);
       const kr = rectOf(k, cx + k.rx, cy + k.ry);
       const edge = up ? rect.y : rect.y + rect.height;
-      // XMind: straight along the stop's centre line to the child's middle, a short slanted bend, then flat to the child
-      const my = kr.y + kr.height / 2;
-      const turn = up ? 8 : -8;
-      const run = Math.min(14, Math.max(4, (kr.x - cx) / 2));
+      // XMind 27: straight along the stop's centre line up (or down) to the underline of the child, a rounded corner, then flat along it
+      const ey = kr.y + kr.height;
       res.connectors.push({
         fromId: node.topic.id,
         toId: k.topic.id,
-        points: [{ x: cx, y: edge }, { x: cx, y: my + turn }, { x: cx + run, y: my }, { x: kr.x - 6, y: my }],
-        shape: 'straight',
+        points: [{ x: cx, y: edge }, { x: cx, y: ey }, { x: kr.x, y: ey }],
+        shape: 'rounded-elbow',
         fixed: true,
       });
     }

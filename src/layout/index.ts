@@ -15,6 +15,7 @@ import type { LayoutOptions, LayoutResult, Side } from './types';
 
 export { registerEngine } from './registry';
 export { neighbor } from './nav';
+export { gridColumns } from './grid';
 export type * from './types';
 
 for (const e of BUILTIN_ENGINES) registerEngine(e);
@@ -28,7 +29,23 @@ registerEngine(treetableBottomEngine);
 
 export const DEFAULT_LAYOUT_OPTIONS: Omit<LayoutOptions, 'measure'> = { hGap: 40, vGap: 12 };
 
-export const SUPPORTED_STRUCTURES: { id: string; label: string }[] = STRUCTURE_DEFS.map((d) => ({ id: d.id, label: d.label }));
+/** Structures with an engine of their own (tables and grids); they are not flow structures, so STRUCTURE_DEFS does not list them. */
+const TABLE_STRUCTURES: { id: string; label: string }[] = [
+  { id: 'org.xmind.ui.spreadsheet', label: 'Spreadsheet' },
+  { id: 'org.xmind.ui.treetable', label: 'Tree table (title left)' },
+  { id: 'org.xmind.ui.treetable.toptitle', label: 'Tree table (title top)' },
+  { id: 'org.xmind.ui.treetable.righttitle', label: 'Tree table (title right)' },
+  { id: 'org.xmind.ui.treetable.bottomtitle', label: 'Tree table (title bottom)' },
+  { id: 'org.xmind.ui.grid', label: 'Grid' },
+  { id: 'org.xmind.ui.grid.brainstorming.root', label: 'Grid (brainstorming)' },
+];
+
+export const SUPPORTED_STRUCTURES: { id: string; label: string }[] = [...STRUCTURE_DEFS.map((d) => ({ id: d.id, label: d.label })), ...TABLE_STRUCTURES];
+
+/** True for the structures that lay their cells out in `grid-number-of-columns` columns. */
+export function isGridStructure(id: string): boolean {
+  return id === 'org.xmind.ui.grid' || id === 'org.xmind.ui.grid.brainstorming.root';
+}
 
 /**
  * The structure a topic is drawn with: its own `structureClass`, else the nearest ancestor's, else the sheet's default
@@ -128,7 +145,7 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
   const ctx = newContext({ ...options, structureDefaults: defaults });
   if (fixed) ctx.levelFixed = fixed;
   if (foldsRoot(sheet)) ctx.orgRootGap = 50;
-  if (!sheet.theme) ctx.freeArcs = true;
+  if (!sheet.theme || Object.keys(sheet.theme.roles).every((k) => k === 'map')) ctx.freeArcs = true;
   const root = sheet.rootTopic;
   const rootEngine = ctx.engineFor(root, defaults?.centralTopic ?? DEFAULT_STRUCTURE);
   const rootSpec = flowSpec(rootEngine);

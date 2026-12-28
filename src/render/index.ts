@@ -408,6 +408,11 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
     points = [{ x: b.x >= pr.x + pr.width / 2 ? pr.x + pr.width : pr.x, y: pr.y + pr.height / 2 }, b];
     tangent = undefined;
   }
+  // the line to an underlined topic ends at the underline, not at the middle of the box (XMind)
+  if ((style.shape === 'underline' || style.shape === 'doubleUnderline') && !c.fixed && c.shape !== 'bracket' && axis !== 'v' && child.depth > 0 && shape !== 'fold') {
+    const last = points[points.length - 1] as Point;
+    points = [...points.slice(0, -1), { x: last.x, y: child.rect.y + child.rect.height }];
+  }
   // XMind "fold": one straight diagonal from the parent to the start of the child's underline, which carries on as the
   // line under the child (Lebensmittel Einkaufsliste). Trees and org charts (axis 'v') keep their elbows.
   if (shape === 'fold' && !c.fixed && axis !== 'v' && parent && points.length <= 2) {
@@ -774,7 +779,8 @@ function drawGrid(ctx: DrawCtx): SVGGElement | undefined {
   const style = resolveStyle(env, root, 'central');
   // header cells take the title's fill (white without one); lines take the central topic's line colour
   const head = style.fill ?? mapBackground(env);
-  const base = grid.kind === 'tree-table' ? style.borderColor ?? style.lineColor : style.lineColor;
+  // a grid without a theme is outlined in the colour of its title (XMind 27 screenshot: indigo)
+  const base = grid.kind === 'tree-table' ? style.borderColor ?? style.lineColor : grid.kind === 'grid' && !env.theme && style.fill ? style.fill : style.lineColor;
   const g = el(doc, 'g', { class: 'mw-layer mw-grid' });
   // a table that sits inside another structure (a column of an org chart) is outlined in the colour of its own branch
   const lineColour = (owner: string | undefined): string => {

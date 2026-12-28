@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveStructure, layoutSheet, layoutSheetWithWarnings, neighbor, SUPPORTED_STRUCTURES } from '../../src/layout';
+import { effectiveStructure, layoutSheet, layoutSheetWithWarnings, neighbor } from '../../src/layout';
+import { STRUCTURE_DEFS as SUPPORTED_STRUCTURES } from '../../src/layout/engines';
 import type { PlacedTopic } from '../../src/layout';
 import { cx, cy, options, overlappingPairs, sheetOf, T } from './helpers';
 

@@ -22,6 +22,9 @@ export const GRID_IDS = ['org.xmind.ui.grid'];
 
 const CELL_W = 201;
 const CELL_H = 77;
+/** Space between a cell's edge and its content, measured on an XMind 27 screenshot (box 24px from the left edge, rows 36px above and below). */
+const CELL_PAD_X = 24;
+const CELL_PAD_Y = 18;
 const DEFAULT_COLUMNS = 3;
 /** A file may carry any number; more columns than this are not a grid anyone draws. */
 const MAX_COLUMNS = 64;
@@ -53,7 +56,9 @@ export const gridEngine: LayoutEngine = {
     // a cell with sub-topics is a small logic chart; the cell keeps its own width and the chart hangs to its right
     const charts = new Map<string, Node>();
     for (const c of cells) {
-      if (c.children.attached.length) charts.set(c.id, build(ctx, c, 'main', 1, { spec: { kind: 'logic', dir: 'right', shape: 'rounded-elbow' } }, 'right', 'child'));
+      // a cell without a style of its own (not made by a template) holds its topic as a box of natural size, like XMind draws it
+      const natural = Object.keys(extendedStyle(c)).length === 0;
+      if (c.children.attached.length || natural) charts.set(c.id, build(ctx, c, 'main', 1, { spec: { kind: 'logic', dir: 'right', shape: 'rounded-elbow' } }, 'right', 'child'));
     }
     const colW = Array.from({ length: cols }, (_, ci) => {
       let w = CELL_W;
@@ -61,7 +66,7 @@ export const gridEngine: LayoutEngine = {
         if (i % cols !== ci) return;
         if (typeof c.extra['customWidth'] === 'number') w = Math.max(w, c.extra['customWidth']);
         const chart = charts.get(c.id);
-        if (chart) w = Math.max(w, chart.w / 2 + chart.ext.r + 12);
+        if (chart) w = Math.max(w, chart.ext.l + chart.ext.r + 2 * CELL_PAD_X);
       });
       return w;
     });
@@ -69,7 +74,7 @@ export const gridEngine: LayoutEngine = {
       let h = CELL_H;
       for (let ci = 0; ci < cols; ci++) {
         const chart = charts.get(cells[ri * cols + ci]?.id ?? '');
-        h = Math.max(h, (sizes[ri * cols + ci]?.height ?? 0) + 16, chart ? chart.ext.t + chart.ext.b + 16 : 0);
+        h = Math.max(h, (sizes[ri * cols + ci]?.height ?? 0) + 16, chart ? chart.ext.t + chart.ext.b + 2 * CELL_PAD_Y : 0);
       }
       return h;
     });
@@ -107,12 +112,9 @@ export const gridEngine: LayoutEngine = {
         const chart = charts.get(cell.id);
         if (chart) {
           // the chart's own layout places the cell; it sits at the cell's left edge, vertically centred
-          place(ctx, chart, rect.x + 8 + chart.w / 2, rect.y + rect.height / 2);
+          place(ctx, chart, rect.x + CELL_PAD_X + chart.ext.l, rect.y + rect.height / 2 + (chart.ext.b - chart.ext.t) / 2);
           const placed = ctx.result.topics.get(cell.id);
-          if (placed) {
-            placed.parentId = topic.id;
-            placed.inGrid = true;
-          }
+          if (placed) placed.parentId = topic.id;
           continue;
         }
         const align = extendedStyle(cell)['grid-cell-content-align'];

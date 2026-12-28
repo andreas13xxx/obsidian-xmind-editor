@@ -98,6 +98,32 @@ export function runFor(base: ResolvedStyle, span?: StyleProps): Run {
   return { font: fontString(r), size, family, weight, fontStyle, decoration, color: col ? normColor(col) : base.textColor };
 }
 
+/**
+ * Task data of an XMind 8 file (extension `org.xmind.ui.taskInfo`: start-date, duration, assigned-to) as small chips
+ * below the topic. XMind 27 shows no such data on the topic, so this is our own display.
+ */
+export function taskInfoChips(topic: Topic): string[] {
+  const exts = topic.extra['extensions'];
+  if (!Array.isArray(exts)) return [];
+  const info = (exts as Array<{ provider?: string; content?: unknown }>).find((e) => e?.provider === 'org.xmind.ui.taskInfo');
+  if (!info || !Array.isArray(info.content)) return [];
+  const get = (name: string): string | undefined => {
+    const f = (info.content as Array<{ name?: string; content?: unknown }>).find((c) => c?.name === name);
+    return typeof f?.content === 'string' && f.content.trim() ? f.content.trim() : undefined;
+  };
+  const chips: string[] = [];
+  const start = get('start-date');
+  if (start) {
+    const d = new Date(`${start.slice(0, 10)}T12:00:00`);
+    chips.push(Number.isNaN(d.getTime()) ? start : d.toLocaleDateString());
+  }
+  const duration = get('duration');
+  if (duration) chips.push(duration);
+  const who = get('assigned-to');
+  if (who) chips.push(who);
+  return chips;
+}
+
 /** Wraps the runs into lines no wider than `maxWidth`. Breaks between words. An oversized word stays whole (the box grows), unless `cutLongWords`: topics with a fixed `customWidth` cut it at the edge, as XMind does. */
 export function wrapRuns(runs: Array<{ run: Run; text: string }>, maxWidth: number, width: TextWidthFn, cutLongWords = false): TextLine[] {
   // a title made of spaces only is as wide as its spaces (XMind: a blank ellipse laid over a name)
@@ -284,7 +310,7 @@ export function layoutContent(input: ContentInput, width: TextWidthFn): ContentL
   let chipsW = 0;
   const chipLimit = Math.max(rowW, 160);
   const chipFont = `normal 400 ${chipSize}px ${style.fontFamily}`;
-  for (const label of topic.labels.filter((l) => !input.hiddenLabels?.includes(l))) {
+  for (const label of [...taskInfoChips(topic), ...topic.labels.filter((l) => !input.hiddenLabels?.includes(l))]) {
     const w = width(label, chipFont) + 10;
     let row = chipRows[chipRows.length - 1];
     if (!row || row.reduce((s, c) => s + c.w + 4, -4) + 4 + w > chipLimit) {

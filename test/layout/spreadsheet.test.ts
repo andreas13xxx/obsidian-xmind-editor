@@ -76,7 +76,7 @@ describe('grid structure', () => {
 
   it('puts the title above the cells and centres it on the grid', () => {
     const title = result.topics.get('Title')!.rect;
-    expect(title.y + title.height).toBeCloseTo(result.topics.get('c0')!.rect.y);
+    expect(title.y + title.height).toBeCloseTo(result.grid!.lines![0]!.y);
     expect(title.x + title.width / 2).toBeCloseTo(0);
   });
 

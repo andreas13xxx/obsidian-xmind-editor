@@ -129,3 +129,15 @@ describe('exportSvg', () => {
     expect(doc.querySelector('parsererror')).toBeNull();
   });
 });
+
+describe('task data of XMind 8 files', () => {
+  it('turns start date, duration and person into chips', async () => {
+    const { taskInfoChips } = await import('../../src/render/content');
+    const t = createTopic('Aufgabe', { id: 'x' });
+    t.extra['extensions'] = [{ provider: 'org.xmind.ui.taskInfo', content: [{ name: 'assigned-to', content: 'Daniel' }, { name: 'start-date', content: '2015-04-16' }, { name: 'duration', content: '2d' }] }];
+    const chips = taskInfoChips(t);
+    expect(chips).toHaveLength(3);
+    expect(chips.slice(1)).toEqual(['2d', 'Daniel']);
+    expect(taskInfoChips(createTopic('leer', { id: 'y' }))).toEqual([]);
+  });
+});

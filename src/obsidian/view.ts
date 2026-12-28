@@ -28,6 +28,10 @@ import {
   EditorController,
   SUPPORTED_STRUCTURES,
   effectiveStructure,
+  isGridStructure,
+  gridColumns,
+  setExtendedStyle,
+  setMapBackground,
   Selection,
   addRelationship,
   addSheet,
@@ -61,7 +65,7 @@ import {
   resolveTopicStyle,
   connectorPath,
 } from './deps';
-import type { ClipboardPayload, EditCommandStack, LayoutResult, SheetRendererEx, Workbook } from './deps';
+import type { ClipboardPayload, EditCommandStack, LayoutResult, SheetRendererEx, Topic, Workbook } from './deps';
 import { exportSheet } from './export';
 import type { ExportKind } from './export';
 import { EXTENSION, VIEW_TYPE, bytesEqual, errorMessage, isDarkTheme, toArrayBuffer } from './host';
@@ -83,6 +87,8 @@ function branchIconPaths(form: string): string[] {
 
 /** The sidebar stays open or closed when you switch between maps. */
 let sidebarOpen = false;
+/** Dot grid behind the map (a view setting, not saved in the file). */
+let dotGrid = false;
 
 type ObjectSelection = { kind: 'relationship' | 'boundary' | 'summary'; id: string; ownerId?: string };
 
@@ -201,6 +207,7 @@ export class MindMapView extends FileView {
     // Like XMind: the toolbar, the sheet tabs and the status bar float on the canvas; the sidebar sits beside it.
     const stage = el.createDiv({ cls: 'mw-stage' });
     this.stageEl = stage;
+    stage.toggleClass('mw-dots', dotGrid);
     this.toolbar = this.buildToolbar(stage);
     this.buildStatusBar(stage);
     const canvas = stage.createDiv({ cls: 'mw-canvas' });
@@ -630,6 +637,10 @@ export class MindMapView extends FileView {
         const ids = this.targetIds();
         if (ids.length) this.exec(() => setCustomWidth(this.sheetId, ids, px));
       },
+      setGridColumns: (n) => {
+        const ids = this.targetIds();
+        if (ids.length) this.exec(() => setExtendedStyle(this.sheetId, ids, 'grid-number-of-columns', String(n)));
+      },
       setStructure: (id) => {
         const ids = this.targetIds();
         if (ids.length) this.exec(() => setStructure(this.sheetId, ids, id));
@@ -655,6 +666,18 @@ export class MindMapView extends FileView {
           if (preset) this.exec(() => setTheme(this.sheetId, preset.theme));
           else if (id === '') this.exec(() => setTheme(this.sheetId, undefined));
           // the entry of the file's own theme: it is the current one, nothing to do
+        },
+      },
+      map: {
+        background: ((): string | undefined => {
+          const f = this.currentSheet().theme?.roles['map']?.properties['svg:fill'];
+          return typeof f === 'string' && /^#[0-9a-f]{6}/i.test(f) ? f.slice(0, 7) : undefined;
+        })(),
+        setBackground: (c) => this.exec(() => setMapBackground(this.sheetId, c)),
+        dots: dotGrid,
+        setDots: (on) => {
+          dotGrid = on;
+          this.stageEl?.toggleClass('mw-dots', on);
         },
       },
       setNumbering: (format, tiered) => {
@@ -709,6 +732,13 @@ export class MindMapView extends FileView {
     };
   }
 
+  /** The topic that lays its children out as a grid: the root, or a branch with its own grid structure. */
+  private isGridHead(topic: Topic): boolean {
+    const sheet = this.currentSheet();
+    const eff = effectiveStructure(sheet, topic.id);
+    return isGridStructure(eff) && (topic.structureClass === eff || sheet.rootTopic.id === topic.id);
+  }
+
   /** Effective format of the primary selected topic (file style, theme and defaults), not only its own style. */
   private sidebarModel(): SidebarModel | undefined {
     if (!this.wb) return undefined;
@@ -736,6 +766,7 @@ export class MindMapView extends FileView {
       linePattern: String(own['line-pattern'] ?? (st.linePattern === 'dashed' ? 'dash' : st.linePattern === 'dotted' ? 'dot' : 'solid')),
       numberingFormat: this.childNumbering(topic)?.format ?? 'none',
       numberingTiered: this.childNumbering(topic)?.tiered === true,
+      gridColumns: this.isGridHead(topic) ? gridColumns(topic) : undefined,
       arrowEnd: st.arrowEnd.split('.').pop() ?? 'none',
       arrowBegin: st.arrowBegin.split('.').pop() ?? 'none',
       tapered: st.tapered,

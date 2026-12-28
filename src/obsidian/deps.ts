@@ -3,7 +3,7 @@
  * Every other file imports from here, so a rename in a layer is a one-file fix.
  */
 export { readWorkbook, writeWorkbook, createEmptyWorkbook, XmindFormatError } from '../format/index';
-export { layoutSheet, layoutSheetWithWarnings, DEFAULT_LAYOUT_OPTIONS, SUPPORTED_STRUCTURES, effectiveStructure, isStructureSupported, neighbor } from '../layout/index';
+export { layoutSheet, layoutSheetWithWarnings, DEFAULT_LAYOUT_OPTIONS, SUPPORTED_STRUCTURES, isGridStructure, gridColumns, effectiveStructure, isStructureSupported, neighbor } from '../layout/index';
 export type { LayoutResult, PlacedTopic, Rect, Side } from '../layout/index';
 export { createSheetRenderer, exportSvg, exportPng, markerIcon, resolveTopicStyle, connectorPath } from '../render/index';
 export type { ResolvedStyle } from '../render/index';
@@ -33,6 +33,8 @@ export {
   removeMarkerGroup,
   setStructure,
   setCustomWidth,
+  setExtendedStyle,
+  setMapBackground,
   setObjectStyle,
   setNumbering,
   setTheme,

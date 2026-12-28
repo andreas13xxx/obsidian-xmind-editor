@@ -762,3 +762,9 @@
 .mw-root .mw-drag-source {
   opacity: 0.35;
 }
+
+/* dot grid behind the map (sidebar, map settings) */
+.mw-root .mw-stage.mw-dots .mw-canvas {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--mw-surface-text, #1f1f1f) 30%, transparent) 1px, transparent 1.5px);
+  background-size: 24px 24px;
+}
