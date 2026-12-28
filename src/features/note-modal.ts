@@ -1,7 +1,7 @@
 import { Modal, setIcon } from 'obsidian';
 import type { App } from 'obsidian';
 import { t } from '../i18n';
-import { noteHtmlToPlain, plainToNoteHtml, sanitizeNoteHtml } from './note-html';
+import { fillNoteHtml, fillNotePlain, noteHtmlToPlain, sanitizeNoteHtml } from './note-html';
 
 export interface NoteValue {
   plain?: string;
@@ -29,16 +29,8 @@ export class NoteModal extends Modal {
     editor.contentEditable = 'true';
     editor.setAttribute('role', 'textbox');
     editor.setAttribute('aria-multiline', 'true');
-    const s = editor.style;
-    s.minHeight = '160px';
-    s.maxHeight = '50vh';
-    s.overflowY = 'auto';
-    s.padding = 'var(--size-4-2)';
-    s.border = '1px solid var(--background-modifier-border)';
-    s.borderRadius = 'var(--radius-s)';
-    s.whiteSpace = 'pre-wrap';
-    if (this.initial?.html) editor.innerHTML = sanitizeNoteHtml(this.initial.html, doc);
-    else if (this.initial?.plain) editor.innerHTML = plainToNoteHtml(this.initial.plain, doc);
+    if (this.initial?.html) fillNoteHtml(editor, this.initial.html, doc);
+    else if (this.initial?.plain) fillNotePlain(editor, this.initial.plain, doc);
 
     const cmd = (label: string, icon: string, command: string): void => {
       const b = bar.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': label, type: 'button' } });
@@ -48,7 +40,7 @@ export class NoteModal extends Modal {
       // execCommand is deprecated but is the only built-in way to format a contenteditable on all targets.
       b.addEventListener('click', () => {
         editor.focus();
-        doc.execCommand(command);
+        (doc as unknown as { execCommand(c: string): boolean }).execCommand(command);
       });
     };
     cmd(t('editor.noteBold'), 'bold', 'bold');

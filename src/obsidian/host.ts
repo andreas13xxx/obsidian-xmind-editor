@@ -17,7 +17,7 @@ export interface MapWeaverContext {
   noticeOnce(key: string, message: string): void;
 }
 
-export function isDarkTheme(doc: Document = document): boolean {
+export function isDarkTheme(doc: Document = activeDocument): boolean {
   return doc.body.classList.contains('theme-dark');
 }
 

@@ -568,8 +568,8 @@ function timelineHOf(node: Node): void {
       cursor += c.ext.t + c.ext.b + TH_CHILD_GAP / 2;
       grow(k.ext, c.rx - c.ext.l, c.rx + c.ext.r, c.ry - c.ext.t, c.ry + c.ext.b);
     }
-    const x = Math.max(prev + TH_STEP, reach[k.side as 'up' | 'down'] + k.ext.l + TH_SAME_GAP);
-    reach[k.side as 'up' | 'down'] = x + k.ext.r;
+    const x = Math.max(prev + TH_STEP, reach[k.side] + k.ext.l + TH_SAME_GAP);
+    reach[k.side] = x + k.ext.r;
     prev = x;
     k.rx = x;
     k.ry = up ? -(TH_FROM_AXIS + k.h / 2) : TH_FROM_AXIS + k.h / 2;

@@ -1,5 +1,5 @@
-import { Component, Notice, setIcon } from 'obsidian';
-import type { App, MarkdownPostProcessorContext, TFile } from 'obsidian';
+import { Component, Notice, TFile, setIcon } from 'obsidian';
+import type { App, MarkdownPostProcessorContext } from 'obsidian';
 import { t } from '../i18n';
 import { DEFAULT_LAYOUT_OPTIONS, createSheetRenderer, layoutSheetWithWarnings, readWorkbook } from './deps';
 import type { Sheet, SheetRendererEx, Workbook } from './deps';
@@ -103,7 +103,7 @@ export class XmindEmbed extends Component {
     );
     this.registerEvent(
       this.ctx.app.vault.on('rename', (f, oldPath) => {
-        if (oldPath === this.file.path && 'extension' in f) this.file = f as TFile;
+        if (oldPath === this.file.path && f instanceof TFile) this.file = f;
       }),
     );
     this.register(() => {
@@ -127,7 +127,7 @@ export class XmindEmbed extends Component {
     );
     el.empty();
     el.style.height = `${size.height}px`;
-    el.style.maxHeight = 'none';
+    el.addClass('mw-embed-sized');
     if (size.width) el.style.width = `${size.width}px`;
     const status = el.createDiv({ cls: 'mw-status', text: t('embed.loading') });
     try {
@@ -164,9 +164,6 @@ export class XmindEmbed extends Component {
 
     const open = el.createEl('button', { cls: 'clickable-icon mw-embed-open', attr: { type: 'button', 'aria-label': t('embed.open'), title: t('embed.open') } });
     setIcon(open, 'external-link');
-    open.style.position = 'absolute';
-    open.style.top = 'var(--size-4-1)';
-    open.style.right = 'var(--size-4-1)';
     open.addEventListener('click', (e) => {
       e.stopPropagation();
       void this.openInEditor(e);

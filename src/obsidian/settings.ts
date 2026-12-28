@@ -46,7 +46,7 @@ export function normalizeSettings(raw: unknown): MapWeaverSettings {
   const overrides: Record<string, string[]> = {};
   if (r.keymapOverrides && typeof r.keymapOverrides === 'object') {
     for (const [k, v] of Object.entries(r.keymapOverrides as Record<string, unknown>)) {
-      if (Array.isArray(v) && v.every((x) => typeof x === 'string')) overrides[k] = v as string[];
+      if (Array.isArray(v) && v.every((x) => typeof x === 'string')) overrides[k] = v;
     }
   }
   const c = r.extensionConflict as Partial<ExtensionConflict> | null | undefined;

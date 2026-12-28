@@ -28,7 +28,7 @@ export function openStyleMenu(o: StyleMenuOptions): () => void {
   const { el, close } = openPopover(o.anchor, 'mw-style-menu');
   const toggle = (label: StringKey, prop: string, on: string, isOn: boolean): void => {
     const b = el.createEl('button', { text: t(label), attr: { type: 'button', 'aria-pressed': String(isOn) } });
-    b.style.marginRight = '4px';
+    b.addClass('mw-menu-button');
     if (isOn) b.addClass('mod-cta');
     b.addEventListener('click', () => {
       o.apply({ [prop]: isOn ? null : on });
@@ -41,18 +41,11 @@ export function openStyleMenu(o: StyleMenuOptions): () => void {
   toggle('style.strike', 'fo:text-decoration', 'line-through', (cur['fo:text-decoration'] ?? '').includes('line-through'));
 
   const swatches = (label: StringKey, prop: string): void => {
-    el.createDiv({ text: t(label), cls: 'mw-panel-title' }).style.marginTop = '8px';
-    const row = el.createDiv();
-    row.style.display = 'grid';
-    row.style.gridTemplateColumns = 'repeat(8, 24px)';
-    row.style.gap = '4px';
+    el.createDiv({ text: t(label), cls: 'mw-panel-title mw-panel-title-spaced' });
+    const row = el.createDiv({ cls: 'mw-swatch-row' });
     for (const c of COLORS) {
-      const b = row.createEl('button', { attr: { type: 'button', 'aria-label': c } });
-      b.style.width = '24px';
-      b.style.height = '24px';
-      b.style.padding = '0';
-      b.style.background = c;
-      b.style.border = '1px solid var(--background-modifier-border)';
+      const b = row.createEl('button', { cls: 'mw-swatch', attr: { type: 'button', 'aria-label': c } });
+      b.setCssProps({ background: c });
       b.addEventListener('click', () => {
         o.apply({ [prop]: c });
         close();
@@ -68,11 +61,10 @@ export function openStyleMenu(o: StyleMenuOptions): () => void {
   swatches('style.fillColor', 'svg:fill');
   swatches('style.lineColor', 'line-color');
 
-  el.createDiv({ text: t('style.shape'), cls: 'mw-panel-title' }).style.marginTop = '8px';
+  el.createDiv({ text: t('style.shape'), cls: 'mw-panel-title mw-panel-title-spaced' });
   const shapes = el.createDiv();
   for (const s of SHAPES) {
-    const b = shapes.createEl('button', { text: t(s.label), attr: { type: 'button' } });
-    b.style.margin = '2px';
+    const b = shapes.createEl('button', { text: t(s.label), cls: 'mw-shape-button', attr: { type: 'button' } });
     b.addEventListener('click', () => {
       o.apply({ 'shape-class': `org.xmind.topicShape.${s.value}` });
       close();

@@ -60,7 +60,7 @@ export function topicsFromClipboard(input: ClipboardInput): Topic[] {
     try {
       data = JSON.parse(input.json) as typeof data;
     } catch (e) {
-      throw new Error(`Clipboard data of Map Weaver is damaged: ${(e as Error).message}`);
+      throw new Error(`Clipboard data of Map Weaver is damaged: ${(e as Error).message}`, { cause: e });
     }
     if (data.format === FORMAT && Array.isArray(data.topics)) return refreshIds(data.topics);
   }

@@ -38,7 +38,7 @@ export function spreadsheetColumns(topic: Topic): string[] {
     if (x?.provider !== SPREADSHEET_ID || !Array.isArray(x.content)) continue;
     for (const c of x.content as Array<{ name?: string; content?: unknown }>) {
       if (c?.name !== 'columns' || !Array.isArray(c.content)) continue;
-      return (c.content as Array<{ content?: unknown }>).map((k) => String(k?.content ?? ''));
+      return (c.content as Array<{ content?: unknown }>).map((k) => typeof k?.content === 'string' ? k.content : '');
     }
   }
   return [];

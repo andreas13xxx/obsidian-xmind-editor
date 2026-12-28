@@ -149,13 +149,13 @@ export function setObjectStyle(
     return sheetEdit('Set style', sheetId, [], (sheet) => {
       const r = sheet.relationships.find((x) => x.id === target.id);
       if (!r) throw new Error(`Relationship ${target.id} not found`);
-      merge(r as never);
+      merge(r);
     }, { rels: true });
   }
   return sheetEdit('Set style', sheetId, [{ id: target.ownerId, level: 'own' }], (sheet) => {
     const t = getTopic(sheet, target.ownerId);
     const o = target.kind === 'boundary' ? t.boundaries.find((x) => x.id === target.id) : t.summaries.find((x) => x.id === target.id);
     if (!o) throw new Error(`${target.kind} ${target.id} not found`);
-    merge(o as never);
+    merge(o);
   });
 }

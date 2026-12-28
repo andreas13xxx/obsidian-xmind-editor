@@ -112,7 +112,7 @@ export const BRANCH_FORMS: ReadonlyArray<{ value: string; label: StringKey }> = 
 
 /** Small drawing of a branch form: a parent stub and two children. `paths` are the two SVG path strings. */
 function branchIcon(parent: HTMLElement, paths: readonly string[]): SVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
+  const svg = activeDocument.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 40 26');
   svg.setAttribute('width', '40');
   svg.setAttribute('height', '26');
@@ -121,7 +121,7 @@ function branchIcon(parent: HTMLElement, paths: readonly string[]): SVGElement {
   svg.setAttribute('stroke-width', '1.6');
   svg.setAttribute('stroke-linecap', 'round');
   for (const d of paths) {
-    const p = document.createElementNS(SVG_NS, 'path');
+    const p = activeDocument.createElementNS(SVG_NS, 'path');
     p.setAttribute('d', d);
     svg.appendChild(p);
   }
@@ -189,7 +189,7 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   const closeBtn = head.createEl('button', { cls: 'clickable-icon', attr: { type: 'button', 'aria-label': t('sidebar.toggle'), title: t('sidebar.toggle') } });
   setIcon(closeBtn, 'x');
   closeBtn.addEventListener('click', () => h.close());
-  let applyFn = h.apply;
+  let applyFn = (patch: StylePatch): void => h.apply(patch);
   const section = (label: StringKey): HTMLElement => {
     const s = host.createDiv({ cls: 'mw-sidebar-section' });
     const head = s.createDiv({ cls: 'mw-sidebar-label', attr: { role: 'button', tabindex: '0', 'aria-expanded': String(!collapsedSections.has(label)) } });
@@ -249,7 +249,7 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   };
   if (x2.object) {
     const o = x2.object;
-    applyFn = x2.applyObject;
+    applyFn = (patch: StylePatch): void => x2.applyObject(patch);
     const sec = section(o.kind === 'boundary' ? 'sidebar.boundary' : o.kind === 'summary' ? 'sidebar.summary' : 'sidebar.relationship');
     const shapes = OBJECT_SHAPES[o.kind];
     const ss = row(sec, 'style.shape').createEl('select');

@@ -1,9 +1,8 @@
-import { FileView, Menu, Notice, normalizePath, setIcon } from 'obsidian';
-import type { TFile, ViewStateResult, WorkspaceLeaf } from 'obsidian';
+import { FileView, Menu, Notice, TFile, normalizePath, setIcon } from 'obsidian';
+import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
 import { openBrainstormUi } from '../features/brainstorm-ui';
 import type { BrainstormUiHandle } from '../features/brainstorm-ui';
 import { ConflictModal } from '../features/conflict-modal';
-import { css } from '../features/dom';
 import { openInlineEditor } from '../features/inline-editor';
 import type { InlineEditorHandle } from '../features/inline-editor';
 import { LinkPicker } from '../features/link-picker';
@@ -142,7 +141,7 @@ export class MindMapView extends FileView {
     private readonly ctx: MapWeaverContext,
   ) {
     super(leaf);
-    this.renderer = createSheetRenderer(document);
+    this.renderer = createSheetRenderer(activeDocument);
     this.save = new SaveController({ warnOnExternalChange: ctx.settings.warnOnExternalChange });
   }
 
@@ -199,7 +198,7 @@ export class MindMapView extends FileView {
     const canvas = stage.createDiv({ cls: 'mw-canvas' });
     canvas.tabIndex = 0;
     this.canvas = canvas;
-    const svg = document.createElementNS(SVG_NS, 'svg');
+    const svg = activeDocument.createElementNS(SVG_NS, 'svg');
     svg.classList.add('mw-svg');
     svg.setAttribute('preserveAspectRatio', 'xMinYMin meet');
     canvas.appendChild(svg);
@@ -234,7 +233,7 @@ export class MindMapView extends FileView {
     this.resizeObserver = new ResizeObserver(() => this.onResize());
     this.resizeObserver.observe(canvas);
 
-    this.registerEvent(this.app.vault.on('modify', (f) => this.onVaultModify(f as TFile)));
+    this.registerEvent(this.app.vault.on('modify', (f) => { if (f instanceof TFile) this.onVaultModify(f); }));
     this.registerEvent(this.app.workspace.on('css-change', () => this.wb && this.relayout()));
   }
 
@@ -662,7 +661,7 @@ export class MindMapView extends FileView {
     const themed = sheet.theme?.roles[o.kind]?.properties ?? {};
     const get = (k: string): string | undefined => {
       const v = own?.[k] ?? themed[k];
-      return v === undefined || v === 'inherited' ? undefined : String(v);
+      return v === undefined || v === 'inherited' ? undefined : typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : JSON.stringify(v);
     };
     const hex = (c: string | undefined, fallback: string): string => (c && /^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7) : fallback);
     const pt = (v: string | undefined, fallback: number): number => {
@@ -1239,7 +1238,7 @@ export class MindMapView extends FileView {
     }
     const clip = this.internalClip;
     const json = clip && (!text || clip.text === text) ? clip.json : undefined;
-    c.handlePaste({ ...(json ? { json } : {}), ...(text || clip?.text ? { text: text || clip?.text } : {}) } as { json?: string; text?: string });
+    c.handlePaste({ ...(json ? { json } : {}), ...(text || clip?.text ? { text: text || clip?.text } : {}) });
   }
 
   private renameRelationship(id: string): void {
@@ -1272,9 +1271,9 @@ export class MindMapView extends FileView {
     if (!this.selection.has(hit.id)) this.controller.pointerSelect(hit.id);
     const rootId = this.currentSheet().rootTopic.id;
     const ids = this.selection.ids.filter((id) => id !== rootId);
-    const ghost = document.createElementNS(SVG_NS, 'g');
+    const ghost = activeDocument.createElementNS(SVG_NS, 'g');
     ghost.classList.add('mw-drag-ghost');
-    ghost.style.pointerEvents = 'none';
+    ghost.classList.add('mw-no-pointer');
     ghost.setAttribute('opacity', '0.6');
     const originals: Element[] = [];
     for (const id of ids) {
@@ -1284,7 +1283,7 @@ export class MindMapView extends FileView {
       ghost.appendChild(g.cloneNode(true));
     }
     this.svg.appendChild(ghost);
-    for (const g of originals) (g as SVGElement).style.opacity = '0.35';
+    for (const g of originals) g.classList.add('mw-drag-source');
     this.drag = { ids, ghost, originals, drop: undefined, targetEl: undefined, dx: 0, dy: 0 };
   }
 
@@ -1297,7 +1296,7 @@ export class MindMapView extends FileView {
     d.targetEl?.classList.remove('mw-drop-target');
     d.targetEl = undefined;
     d.drop = undefined;
-    const under = document.elementFromPoint(cx, cy);
+    const under = activeDocument.elementFromPoint(cx, cy);
     const targetG = under?.closest?.('.mw-topic[data-topic-id]');
     const targetId = targetG?.getAttribute('data-topic-id');
     if (!targetG || !targetId || d.ids.includes(targetId) || this.isInsideDragged(targetId, d.ids)) return;
@@ -1356,7 +1355,7 @@ export class MindMapView extends FileView {
     this.drag = undefined;
     if (!d) return;
     d.ghost.remove();
-    for (const g of d.originals) (g as SVGElement).style.opacity = '';
+    for (const g of d.originals) g.classList.remove('mw-drag-source');
     d.targetEl?.classList.remove('mw-drop-target');
   }
 

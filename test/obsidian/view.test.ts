@@ -127,7 +127,7 @@ describe('MindMapView', () => {
       titles.push(t.title);
       for (const c of t.children.attached) walk(c as never);
     };
-    for (const s of wb.sheets) walk(s.rootTopic as never);
+    for (const s of wb.sheets) walk(s.rootTopic);
     expect(titles).toContain('Brand new idea');
   });
 

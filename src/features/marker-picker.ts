@@ -52,19 +52,10 @@ export interface MarkerPickerOptions {
 export function openMarkerPicker(o: MarkerPickerOptions): () => void {
   const { el, close } = openPopover(o.anchor, 'mw-marker-picker');
   const doc = el.ownerDocument;
-  el.style.maxWidth = '280px';
-  el.style.maxHeight = '60vh';
-  el.style.overflowY = 'auto';
   for (const g of MARKER_GROUPS) {
     const row = el.createDiv({ cls: 'mw-marker-row' });
-    row.style.display = 'flex';
-    row.style.flexWrap = 'wrap';
-    row.style.gap = '2px';
-    row.style.marginBottom = '4px';
     for (const id of g.ids) {
-      const b = row.createEl('button', { cls: 'clickable-icon', attr: { type: 'button', 'aria-label': id, 'aria-pressed': String(o.active.has(id)) } });
-      b.style.width = '32px';
-      b.style.height = '32px';
+      const b = row.createEl('button', { cls: 'clickable-icon mw-marker-button', attr: { type: 'button', 'aria-label': id, 'aria-pressed': String(o.active.has(id)) } });
       if (o.active.has(id)) b.addClass('is-active');
       b.appendChild(iconSvg(doc, markerIcon(id)));
       b.addEventListener('click', () => {

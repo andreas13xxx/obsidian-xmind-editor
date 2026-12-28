@@ -43,12 +43,12 @@ export function openBrainstormUi(o: BrainstormUiOptions): BrainstormUiHandle {
   const header = root.createDiv({ cls: 'mw-brainstorm-header' });
   const left = header.createDiv();
   css(left, { display: 'flex', 'align-items': 'center', gap: 'var(--size-4-3)' });
-  const ring = document.createElementNS(SVG_NS, 'svg');
+  const ring = activeDocument.createElementNS(SVG_NS, 'svg');
   ring.setAttribute('viewBox', '0 0 64 64');
   ring.setAttribute('width', '56');
   ring.setAttribute('height', '56');
-  const track = document.createElementNS(SVG_NS, 'circle');
-  const arc = document.createElementNS(SVG_NS, 'circle');
+  const track = activeDocument.createElementNS(SVG_NS, 'circle');
+  const arc = activeDocument.createElementNS(SVG_NS, 'circle');
   for (const c of [track, arc]) {
     c.setAttribute('cx', '32');
     c.setAttribute('cy', '32');
@@ -79,12 +79,10 @@ export function openBrainstormUi(o: BrainstormUiOptions): BrainstormUiHandle {
   const moreBtn = buttons.createEl('button', { text: t('brainstorm.moreTime'), attr: { type: 'button' } });
   const endBtn = btn(t('brainstorm.end'), 'square');
 
-  root.createDiv({ cls: 'mw-status', text: t('brainstorm.target', { title: o.targetTitle }) }).style.padding = '0';
-  const input = root.createEl('input', { type: 'text', cls: 'mw-brainstorm-input', attr: { placeholder: t('brainstorm.placeholder'), 'aria-label': t('brainstorm.placeholder') } });
-  input.style.fontSize = 'var(--font-ui-larger)';
-  input.style.padding = 'var(--size-4-2)';
+  root.createDiv({ cls: 'mw-status mw-status-flush', text: t('brainstorm.target', { title: o.targetTitle }) });
+  const input = root.createEl('input', { type: 'text', cls: 'mw-brainstorm-input mw-brainstorm-input-large', attr: { placeholder: t('brainstorm.placeholder'), 'aria-label': t('brainstorm.placeholder') } });
   const list = root.createEl('ul', { cls: 'mw-brainstorm-list' });
-  root.createDiv({ cls: 'mw-status', text: t('brainstorm.hint') }).style.padding = '0';
+  root.createDiv({ cls: 'mw-status mw-status-flush', text: t('brainstorm.hint') });
 
   let total = session.remainingMs + session.elapsedMs;
   const paint = (): void => {
@@ -102,7 +100,7 @@ export function openBrainstormUi(o: BrainstormUiOptions): BrainstormUiHandle {
   let pendingText = '';
   const offIdea = session.onIdea((id, level) => {
     const li = list.createEl('li', { cls: 'mw-brainstorm-item', text: pendingText });
-    li.style.marginLeft = `${level * 16}px`;
+    li.setCssProps({ 'margin-left': `${level * 16}px` });
     list.prepend(li);
     paint();
     o.onIdea(id);

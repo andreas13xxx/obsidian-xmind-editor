@@ -135,7 +135,7 @@ function matches(ev: KeyEventLike, hk: ParsedHotkey, isMac: boolean): boolean {
 }
 
 export function detectMac(): boolean {
-  const nav = (globalThis as { navigator?: { platform?: string; userAgent?: string } }).navigator;
+  const nav = typeof window === 'undefined' ? undefined : (window as { navigator?: { platform?: string; userAgent?: string } }).navigator; // no window in node tests
   return /mac|iphone|ipad/i.test(nav?.platform ?? nav?.userAgent ?? '');
 }
 
