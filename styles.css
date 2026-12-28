@@ -763,8 +763,10 @@
   opacity: 0.35;
 }
 
-/* dot grid behind the map (sidebar, map settings) */
-.mw-root .mw-stage.mw-dots .mw-canvas {
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--mw-surface-text, #1f1f1f) 30%, transparent) 1px, transparent 1.5px);
-  background-size: 24px 24px;
+/* dot grid on the map (sidebar, map settings). It is drawn on the svg, whose inline background colour is the map's
+   paper; the view moves it with the map. The dots take the text colour of the paper at 35 %. */
+.mw-root .mw-stage.mw-dots .mw-svg {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--mw-surface-text, #1f1f1f) 35%, transparent) 1.4px, transparent 2px);
+  background-size: var(--mw-dot-step, 24px) var(--mw-dot-step, 24px);
+  background-position: var(--mw-dot-x, 0) var(--mw-dot-y, 0);
 }

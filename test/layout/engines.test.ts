@@ -381,3 +381,17 @@ describe('treetable.bottomtitle', () => {
     expect(get(r, 'a').textAlign).toBeUndefined();
   });
 });
+
+describe('boundary title', () => {
+  it('keeps room above a boundary for a title that wraps', () => {
+    const gapFor = (title: string | undefined): number => {
+      const a = T('a', [T('a1'), T('a2')]);
+      a.boundaries = [{ id: 'bd', range: { start: 0, end: 1 }, ...(title && { title }), extra: {} } as never];
+      const root = T('root', [T('above', [T('x1')]), a], { structureClass: 'org.xmind.ui.logic.right' });
+      const r = layoutSheet(sheetOf(root), options);
+      return r.boundaries[0]!.rect.y - (get(r, 'x1').rect.y + get(r, 'x1').rect.height);
+    };
+    // the long title needs several lines in this narrow boundary: the boundary moves down by about their height
+    expect(gapFor('Ein langer Titel für einen schmalen Rahmen, der umbrechen muss') - gapFor(undefined)).toBeGreaterThan(40);
+  });
+});

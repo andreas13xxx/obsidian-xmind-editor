@@ -488,6 +488,9 @@ export class MindMapView extends FileView {
     const { width, height } = this.canvasSize();
     if (!this.svg || width <= 0 || height <= 0) return;
     this.svg.setAttribute('viewBox', this.viewport.viewBox(width, height));
+    // the dot grid lies on the map: it moves and zooms with it (24 map px apart)
+    const step = 24 * this.viewport.scale;
+    this.svg.setCssProps({ '--mw-dot-step': `${step}px`, '--mw-dot-x': `${-this.viewport.x * this.viewport.scale}px`, '--mw-dot-y': `${-this.viewport.y * this.viewport.scale}px` });
     this.viewports.set(this.sheetId, { x: this.viewport.x, y: this.viewport.y, scale: this.viewport.scale });
     this.updateCounts();
   }
@@ -683,8 +686,13 @@ export class MindMapView extends FileView {
           const v = this.currentSheet().theme?.roles['map']?.properties['multi-line-colors'];
           return typeof v === 'string' && v !== 'none' && v.trim() !== '';
         })(),
-        // switching on uses XMind's rainbow colours (a theme's own list cannot come back once switched off)
-        setRainbow: (on) => this.exec(() => setMapProp(this.sheetId, 'multi-line-colors', on ? RAINBOW : 'none')),
+        // switching on takes the theme's own palette (`color-list`, which XMind themes carry beside the branch colours),
+        // else XMind's rainbow colours
+        setRainbow: (on) => {
+          const list = this.currentSheet().theme?.roles['map']?.properties['color-list'];
+          const colors = typeof list === 'string' && list.trim() && list !== 'none' ? list : RAINBOW;
+          this.exec(() => setMapProp(this.sheetId, 'multi-line-colors', on ? colors : 'none'));
+        },
         tapered: this.currentSheet().theme?.roles['map']?.properties['line-tapered'] === 'tapered',
         setTapered: (on) => this.exec(() => setMapProp(this.sheetId, 'line-tapered', on ? 'tapered' : undefined)),
         alignByLevel: alignByLevelOf(this.currentSheet()),

@@ -751,6 +751,17 @@ function summariesOf(ctx: LayoutContext, node: Node, sideKids: Map<Side, Node[]>
   }
 }
 
+/**
+ * Height of a boundary's title tab, estimated without measuring text (a letter is about 0.6 of the 12px size). The
+ * renderer wraps the title to the boundary width less 36px.
+ */
+export function boundaryTabHeight(title: string | undefined, boundaryWidth: number): number {
+  if (!title) return 0;
+  const perLine = Math.max(1, Math.floor((boundaryWidth - 36) / 7.2));
+  const lines = title.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0);
+  return lines * 15 + 6;
+}
+
 function boundariesOf(node: Node): void {
   for (const b of node.topic.boundaries) {
     let minX: number, maxX: number, minY: number, maxY: number;
@@ -767,7 +778,8 @@ function boundariesOf(node: Node): void {
     }
     minX -= PAD; maxX += PAD; minY -= PAD; maxY += PAD;
     node.bounds.push({ boundary: b, rect: { x: minX, y: minY, width: maxX - minX, height: maxY - minY } });
-    grow(node.ext, minX, maxX, minY, maxY);
+    // the title tab sits above the boundary and wraps to its width (renderer: 12px text, 1.25 line height): keep room for it
+    grow(node.ext, minX, maxX, minY - boundaryTabHeight(b.title, maxX - minX), maxY);
   }
 }
 

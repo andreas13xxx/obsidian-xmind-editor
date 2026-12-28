@@ -101,6 +101,8 @@ export interface PlacedGrid {
   kind?: 'spreadsheet' | 'tree-table' | 'grid';
   /** Grey cells with a thin light outline (brainstorming grid). */
   look?: 'brainstorm';
+  /** Line pattern of the outlined cells (grid structure, `grid-cell-border-line-pattern`, e.g. `dash`); default solid. */
+  linePattern?: string;
   /** Line width of the outlined cells (grid structure, `grid-cell-border-line-width`); default 2. */
   lineWidth?: number;
   rect: Rect;

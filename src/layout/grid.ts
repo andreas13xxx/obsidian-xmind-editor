@@ -15,8 +15,8 @@ import type { Node } from './flow';
  * Sub-topics of a cell hang to its right like a logic chart (as in the spreadsheet); the column and row grow to hold
  * them.
  *
- * shortcut: `grid-cell-*` styles other than the content
- * alignment and the border width/pattern are not read.
+ * Read: `grid-cell-content-align` (cell), `grid-cell-border-line-width` and `grid-cell-border-line-pattern` (central
+ * topic). shortcut: `grid-cell-fill-pattern` is not read; a cell's fill comes from its topic style.
  */
 export const GRID_IDS = ['org.xmind.ui.grid'];
 
@@ -140,6 +140,7 @@ export const gridEngine: LayoutEngine = {
       columns: [],
       rows: [],
       ...(Number.isFinite(lineWidth) && lineWidth > 0 ? { lineWidth } : {}),
+      ...(style['grid-cell-border-line-pattern'] ? { linePattern: style['grid-cell-border-line-pattern'] } : {}),
     };
   },
 };

@@ -946,6 +946,8 @@ function drawGrid(ctx: DrawCtx): SVGGElement | undefined {
       : el(doc, 'rect', { x: r.x, y: r.y, width: r.width, height: r.height, 'stroke-width': grid.lineWidth ?? 2 });
     paint(rect, 'fill', fill ?? 'none');
     paint(rect, 'stroke', stroke);
+    const dash = grid.linePattern ? dashFor(parseLinePattern(grid.linePattern), grid.lineWidth ?? 2) : {};
+    if (dash.dasharray) rect.setAttribute('stroke-dasharray', dash.dasharray);
     g.appendChild(rect);
     if (text === undefined) return;
     const t = el(doc, 'text', { x: r.x + r.width / 2, y: r.y + r.height / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 14, 'font-weight': 400, 'font-family': style.fontFamily });
