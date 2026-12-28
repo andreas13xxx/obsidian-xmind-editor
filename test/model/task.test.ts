@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createTopic } from '../../src/model/types';
 import { isPlannedTask, plannedTaskOf } from '../../src/model/task';
@@ -50,10 +51,9 @@ describe('Gantt rows', () => {
 
 describe('Gantt chart', () => {
   it('draws a bar per row and hides the sub-tasks of a folded summary', async () => {
-    const { JSDOM } = await import('jsdom');
     const { drawGantt } = await import('../../src/features/gantt');
     const { ganttRows } = await import('../../src/model/task');
-    const doc = new JSDOM('').window.document;
+    const doc = document;
     const root = createTopic('root', { id: 'root' });
     root.children.attached = [task('P', '2027-02-01', 5, 0, [task('a', '2027-02-01', 3), task('b', '2027-02-04', 2)])];
     const rows = ganttRows(root);
