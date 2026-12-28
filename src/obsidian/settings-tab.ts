@@ -86,6 +86,13 @@ export class MapWeaverSettingTab extends PluginSettingTab {
       }),
     );
 
+    new Setting(containerEl).setName(t('settings.loadWebFonts')).setDesc(t('settings.loadWebFontsDesc')).addToggle((tg) =>
+      tg.setValue(s.loadWebFonts).onChange(async (v) => {
+        s.loadWebFonts = v;
+        await this.ctx.saveSettings();
+      }),
+    );
+
     new Setting(containerEl).setName(t('settings.embeds')).setHeading();
     new Setting(containerEl)
       .setName(t('settings.embedHeight'))
