@@ -20,6 +20,8 @@ const observers = new WeakMap<HTMLElement, ResizeObserver>();
 
 export function renderSheetTabs(host: HTMLElement, sheets: readonly SheetTabInfo[], activeId: string, h: SheetTabsHandlers): void {
   observers.get(host)?.disconnect();
+  // The bar is rebuilt on every selection: keep the scroll position, or the list jumps back and the active tab ends at the edge.
+  const keepLeft = host.querySelector<HTMLElement>('.mw-sheet-tab-list')?.scrollLeft ?? 0;
   host.empty();
   const prev = host.createEl('button', { cls: 'mw-sheet-tab-nav clickable-icon', attr: { type: 'button', 'aria-label': t('sheet.scrollLeft'), title: t('sheet.scrollLeft') } });
   setIcon(prev, 'chevron-left');
@@ -89,6 +91,7 @@ export function renderSheetTabs(host: HTMLElement, sheets: readonly SheetTabInfo
   setIcon(add, 'plus');
   add.addEventListener('click', () => h.add());
   window.requestAnimationFrame(() => {
+    list.scrollLeft = keepLeft;
     const cur = list.querySelector<HTMLElement>('.is-active');
     if (cur) {
       const lr = list.getBoundingClientRect();
