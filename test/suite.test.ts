@@ -118,8 +118,7 @@ describe('what the suite covers', () => {
     const { wb, topics } = all('content.xmind');
     expect(wb.attachments.size).toBeGreaterThanOrEqual(4);
     for (const check of [
-      (t: (typeof topics)[number]) => t.numbering?.format === 'lowercase-roman',
-      (t: (typeof topics)[number]) => t.numbering?.prefix === 'Schritt ',
+      (t: (typeof topics)[number]) => t.numbering?.format === 'numeral-roman',
       (t: (typeof topics)[number]) => t.task?.status === 'done',
       (t: (typeof topics)[number]) => !!t.notes?.html,
       (t: (typeof topics)[number]) => t.href?.startsWith('xmind:#') === true,

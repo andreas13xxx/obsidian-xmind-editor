@@ -38,6 +38,7 @@ export {
   setExtendedStyle,
   setMapBackground,
   setMapProp,
+  setLegendPosition,
   setLegendVisible,
   setObjectStyle,
   setNumbering,

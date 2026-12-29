@@ -203,7 +203,8 @@ function makeEngine(ids: string[], left: boolean, titleRight = false, bottom = f
         alignStart: true,
         textInset: CELL_INSET,
         inGrid: true,
-        ...((left || bottom) && c.leaf && { textAlign: 'right' as const }),
+        // XMind 27 right-aligns the leaves of every tree table (screenshot of treetable.toptitle in structures.xmind; the other titles were seen before)
+        ...(c.leaf && { textAlign: 'right' as const }),
       });
     }
     const tableRect: Rect = { x: x0, y: top, width: totalW, height: totalH };

@@ -320,7 +320,12 @@ function drawTopic(ctx: DrawCtx, pt: PlacedTopic): SVGGElement {
   g.appendChild(shape);
   if (role === 'callout' && style.fill) {
     // speech bubble: a small tail under the middle of the box points at the topic the callout belongs to
-    const tail = el(doc, 'path', { class: 'mw-callout-tail', d: `M${w / 2 - 6} ${h - 0.5}L${w / 2} ${h + 7}L${w / 2 + 6} ${h - 0.5}Z`, stroke: 'none' });
+    // the tail sits above the middle of the topic, not of the (often wider) bubble (XMind 27)
+    const owner = pt.parentId ? ctx.layout.topics.get(pt.parentId) : undefined;
+    const tx = owner ? Math.min(Math.max(owner.rect.x + owner.rect.width / 2 - rect.x, 10), w - 10) : w / 2;
+    // ... and reaches down to the topic when the bubble stands higher
+    const len = owner ? Math.max(9, owner.rect.y - (rect.y + h)) : 9;
+    const tail = el(doc, 'path', { class: 'mw-callout-tail', d: `M${tx - 7} ${h - 0.5}L${tx} ${h + len}L${tx + 7} ${h - 0.5}Z`, stroke: 'none' });
     paint(tail, 'fill', style.fill);
     g.appendChild(tail);
   }
@@ -690,7 +695,8 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   const s = r * 1.6;
   const head = el(ctx.doc, 'path', { d: `M${f2(b.x + ux * s)} ${f2(b.y + uy * s)}L${f2(b.x - uy * s * 0.7)} ${f2(b.y + ux * s * 0.7)}L${f2(b.x + uy * s * 0.7)} ${f2(b.y - ux * s * 0.7)}Z` });
   paint(head, 'fill', style.lineColor);
-  g.append(dot, head);
+  if (c.dotOnly) g.append(dot);
+  else g.append(dot, head);
   return g;
 }
 

@@ -78,3 +78,23 @@ export function setLegendVisible(sheetId: string, visible: boolean): SheetComman
     },
   };
 }
+
+/** Moves the marker legend: `position` is the legend's top-left corner relative to the center of the central topic (as XMind stores it). */
+export function setLegendPosition(sheetId: string, position: { x: number; y: number }): SheetCommand {
+  let before: unknown = null;
+  return {
+    label: 'Move legend',
+    sheetIds: [sheetId],
+    do(wb) {
+      const sheet = findSheet(wb, sheetId);
+      before = structuredClone(sheet.extra['legend']);
+      sheet.extra['legend'] = { ...((sheet.extra['legend']) ?? {}), position: { x: Math.round(position.x), y: Math.round(position.y) } };
+    },
+    undo(wb) {
+      if (before === null) throw new Error('Cannot undo the legend move before it was done');
+      const sheet = findSheet(wb, sheetId);
+      if (before === undefined) delete sheet.extra['legend'];
+      else sheet.extra['legend'] = before;
+    },
+  };
+}

@@ -67,7 +67,7 @@ interface Plan {
   rows: Topic[];
   columns: string[];
   hasCols: boolean;
-  cellSize: Map<string, { w: number; h: number; node?: Node; reach: number }>;
+  cellSize: Map<string, { w: number; h: number; node?: Node; reach: number; underline?: boolean }>;
   heads: Array<{ width: number; height: number }>;
   headW: number;
   colW: number[];
@@ -84,7 +84,7 @@ function plan(ctx: LayoutContext, topic: Topic, role: TopicRole): Plan {
     const columns = names.length || !rows.some((r) => r.children.attached.length) ? names : [''];
     const hasCols = columns.length > 0;
 
-    const cellSize = new Map<string, { w: number; h: number; node?: Node; reach: number }>();
+    const cellSize = new Map<string, { w: number; h: number; node?: Node; reach: number; underline?: boolean }>();
     for (const row of rows) {
       for (const cell of row.children.attached) {
         if (cell.children.attached.length) {
@@ -94,7 +94,7 @@ function plan(ctx: LayoutContext, topic: Topic, role: TopicRole): Plan {
           continue;
         }
         const m = ctx.measure(cell, 'sub', { textWidth: CELL_TEXT_W });
-        cellSize.set(cell.id, { w: m.width, h: m.height + (m.below ?? 0), reach: 0 });
+        cellSize.set(cell.id, { w: m.width, h: m.height + (m.below ?? 0), reach: 0, ...(m.underline && { underline: true }) });
       }
     }
     const heads = rows.map((r) => ctx.measure(r, 'main', hasCols ? { textWidth: HEAD_TEXT_W } : undefined));
@@ -182,7 +182,7 @@ export const spreadsheetEngine: LayoutEngine = {
       const used = columns.map(() => y + CELL_PAD);
       for (const cell of row.children.attached) {
         const c = columnOf(cell, columns);
-        const size = cellSize.get(cell.id) as { w: number; h: number; node?: Node };
+        const size = cellSize.get(cell.id) as { w: number; h: number; node?: Node; underline?: boolean };
         const cy = used[c] as number;
         if (size.node) {
           const cx = (colX[c] as number) + CELL_PAD + size.w / 2;
@@ -192,7 +192,8 @@ export const spreadsheetEngine: LayoutEngine = {
             placed.parentId = row.id;
             // measured at its natural width by the flow layout: no wrap width here, or the text would wrap differently
             placed.alignStart = true;
-            placed.inGrid = true;
+            // an underlined cell topic keeps its line (XMind 27: spreadsheet in structures.xmind, Wochenplan in tables.xmind)
+            if (!size.node.underline) placed.inGrid = true;
           }
           used[c] = cy + size.h + CELL_GAP;
           continue;
@@ -201,12 +202,14 @@ export const spreadsheetEngine: LayoutEngine = {
           topic: cell,
           role: 'sub',
           depth: 2,
-          rect: { x: (colX[c] as number) + CELL_PAD, y: cy, width: (colW[c] as number) - CELL_PAD * 2, height: size.h },
+          // an underlined cell topic is drawn as text on a line as long as the text (XMind 27:
+          // spreadsheet in structures.xmind, Wochenplan in tables.xmind); other cell topics fill the cell
+          rect: { x: (colX[c] as number) + CELL_PAD, y: cy, width: size.underline ? size.w : (colW[c] as number) - CELL_PAD * 2, height: size.h },
           parentId: row.id,
           side: 'right',
           textWidth: CELL_TEXT_W,
           alignStart: true,
-          inGrid: true,
+          ...(!size.underline && { inGrid: true }),
         });
         used[c] = cy + size.h + CELL_GAP;
       }

@@ -41,6 +41,7 @@ import {
   setExtendedStyle,
   setMapBackground,
   setMapProp,
+  setLegendPosition,
   setLegendVisible,
   Selection,
   addRelationship,
@@ -1297,6 +1298,7 @@ export class MindMapView extends FileView {
         this.paintSelection();
         this.renderSidebarNow();
         break;
+      case 'legend':
       case 'background':
         this.objectSel = undefined;
         c.pointerSelectNone();
@@ -1446,6 +1448,7 @@ export class MindMapView extends FileView {
   // ---------------------------------------------------------------- dragging topics
 
   private canDrag(hit: Hit, pointerType: string): boolean {
+    if (hit.kind === 'legend') return !!this.wb && !this.brainstorm && !!this.layout?.legend;
     if (hit.kind !== 'topic' || this.brainstorm || this.relationFrom || !this.wb) return false;
     if (hit.id === this.currentSheet().rootTopic.id) return false;
     // On touch screens a drag pans unless the topic is already selected.
@@ -1453,6 +1456,18 @@ export class MindMapView extends FileView {
   }
 
   private dragStart(hit: Hit): void {
+    if (hit.kind === 'legend' && this.svg && this.layout?.legend) {
+      const legend = this.svg.querySelector('.mw-legend');
+      if (!legend) return;
+      const ghost = activeDocument.createElementNS(SVG_NS, 'g');
+      ghost.classList.add('mw-drag-ghost', 'mw-no-pointer');
+      ghost.setAttribute('opacity', '0.6');
+      ghost.appendChild(legend.cloneNode(true));
+      this.svg.appendChild(ghost);
+      legend.classList.add('mw-drag-source');
+      this.drag = { ids: [], ghost, originals: [legend], drop: undefined, targetEl: undefined, dx: 0, dy: 0, legend: { x: this.layout.legend.x, y: this.layout.legend.y } };
+      return;
+    }
     if (hit.kind !== 'topic' || !this.svg || !this.controller) return;
     if (!this.selection.has(hit.id)) this.controller.pointerSelect(hit.id);
     const rootId = this.currentSheet().rootTopic.id;
@@ -1479,6 +1494,7 @@ export class MindMapView extends FileView {
     d.dx = dx;
     d.dy = dy;
     d.ghost.setAttribute('transform', `translate(${dx / this.viewport.scale} ${dy / this.viewport.scale})`);
+    if (d.legend) return;
     d.targetEl?.classList.remove('mw-drop-target');
     d.targetEl = undefined;
     d.drop = undefined;
@@ -1515,6 +1531,13 @@ export class MindMapView extends FileView {
     if (!d) return;
     const drop = d.drop;
     this.cleanupDrag();
+    if (d.legend) {
+      // stored relative to the center of the central topic, like XMind
+      const root = this.layout?.topics.get(this.currentSheet().rootTopic.id);
+      const k = this.viewport.scale;
+      if (root) this.exec(() => setLegendPosition(this.sheetId, { x: d.legend!.x + d.dx / k - (root.rect.x + root.rect.width / 2), y: d.legend!.y + d.dy / k - (root.rect.y + root.rect.height / 2) }));
+      return;
+    }
     const c = this.controller;
     if (!c || d.ids.length === 0) return;
     if (drop) {
@@ -1757,6 +1780,8 @@ interface DragState {
   /** Pointer movement since the drag started, screen px. */
   dx: number;
   dy: number;
+  /** Set when the marker legend is dragged: where its top-left corner was, in sheet coordinates. */
+  legend?: { x: number; y: number };
 }
 
 function uniqueCopyPath(exists: (p: string) => boolean, folder: string, base: string): string {

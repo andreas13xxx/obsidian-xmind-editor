@@ -386,7 +386,7 @@ export function buildSheetIndex(sheet: Sheet): SheetIndex {
     if (label !== undefined) idx.numbering.set(t.id, `${label}${numberingSuffix(active?.n ?? t.numbering)}`);
     let childActive = active;
     if (t.numbering && t.numbering.tiered === undefined) {
-      childActive = t.numbering.format && !/none$/i.test(t.numbering.format) ? { n: t.numbering, label: label ?? '' } : null;
+      childActive = numberKind(t.numbering.format) ? { n: t.numbering, label: label ?? '' } : null;
     }
     t.children.attached.forEach((c, i) => {
       const b = parent === undefined ? i : branch;
@@ -395,7 +395,7 @@ export function buildSheetIndex(sheet: Sheet): SheetIndex {
       if (c.numbering?.tiered !== undefined) {
         // XMind 27: numbering is set on the topic itself (extension org.xmind.ui.numbering);
         // a pattern numbers this topic, `tiered` prefixes the parent's number ("1.2").
-        const own = c.numbering.format && !/none$/i.test(c.numbering.format) ? numberText(c.numbering, '', i + 1) : undefined;
+        const own = numberKind(c.numbering.format) ? numberText(c.numbering, '', i + 1) : undefined;
         text = own !== undefined && c.numbering.tiered && label ? `${label}.${own}` : own;
         next = null;
       } else {
@@ -411,14 +411,28 @@ export function buildSheetIndex(sheet: Sheet): SheetIndex {
   return idx;
 }
 
+/**
+ * The numbering styles XMind 27 knows (`pattern` of org.xmind.ui.numbering, taken from its app) and the XMind 8 ids that
+ * it converts on opening. Any other value is not numbered by XMind either.
+ */
+const NUMBER_KINDS: Readonly<Record<string, 'arabic' | 'roman' | 'upperAlpha' | 'lowerAlpha'>> = {
+  'numeral-arabic': 'arabic',
+  'numeral-roman': 'roman',
+  'alphabet-uppercase': 'upperAlpha',
+  'alphabet-lowercase': 'lowerAlpha',
+  'org.xmind.numbering.arabic': 'arabic',
+  'org.xmind.numbering.roman': 'roman',
+  'org.xmind.numbering.uppercase': 'upperAlpha',
+  'org.xmind.numbering.lowercase': 'lowerAlpha',
+};
+
+function numberKind(format: string | undefined): (typeof NUMBER_KINDS)[string] | undefined {
+  return format ? NUMBER_KINDS[format] : undefined;
+}
+
 function numberText(n: NonNullable<Topic['numbering']>, parentLabel: string, i: number): string {
-  const f = (n.format ?? '').toLowerCase();
-  let s: string;
-  if (f.includes('loweralpha')) s = alpha(i, false);
-  else if (f.includes('upperalpha')) s = alpha(i, true);
-  else if (f.includes('lowerroman')) s = roman(i).toLowerCase();
-  else if (f.includes('upperroman')) s = roman(i);
-  else s = String(i);
+  const kind = numberKind(n.format);
+  const s = kind === 'lowerAlpha' ? alpha(i, false) : kind === 'upperAlpha' ? alpha(i, true) : kind === 'roman' ? roman(i) : String(i);
   const own = `${n.prefix ?? ''}${s}`;
   return parentLabel ? `${parentLabel}.${own}` : own;
 }
@@ -605,8 +619,8 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
     fill = normColor(colors[(env.index.branch.get(topic.id) as number) % colors.length] as string);
     dataFill = true;
   } else if (role === 'central') fill = p.central;
-  else if (role === 'summary' && !themeRole) {
-    // XMind without a theme: a teal box with white text and a darker teal border
+  else if ((role === 'summary' || role === 'floating' || role === 'callout') && !themeRole) {
+    // XMind without a theme: summary, floating and callout topics are teal boxes with white text and a darker teal border
     fill = XMIND_TEAL;
     dataFill = true;
   }
@@ -691,7 +705,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   const branchBorder = (role === 'main' || (role === 'sub' && bcInherits)) && colors !== undefined && branch >= 0;
   const ownShapeBorder = role === 'sub' && !bwRaw && !underlined && borderWidth > 0;
   // an underline of XMind's default skeleton takes the branch colour, whatever the central topic's border says
-  const borderColor = borderWidth > 0 ? (underlined && plainSkeleton && hasTopicTheme(env.theme) ? lineColor : bcRaw ? normColor(bcRaw) : role === 'summary' && !themeRole ? '#0a4f48' : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' || role === 'central' ? p.line : p.border) : null;
+  const borderColor = borderWidth > 0 ? (underlined && plainSkeleton && hasTopicTheme(env.theme) ? lineColor : bcRaw ? normColor(bcRaw) : (role === 'summary' || role === 'floating' || role === 'callout') && !themeRole ? '#0a4f48' : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' || role === 'central' ? p.line : p.border) : null;
 
   const lc = get('line-class');
 

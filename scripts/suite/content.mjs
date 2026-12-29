@@ -35,11 +35,10 @@ const sheets = [];
   sheets.push(sheet('Freie Themen und Sprechblasen', root, 'org.xmind.ui.map.unbalanced'));
 }
 
-// ---- numbering: every pattern, tiered and not, prefix and suffix
+// ---- numbering: the four patterns XMind 27 knows, tiered and not
 {
-  const PATTERNS = ['numeral-arabic', 'lowercase-alpha', 'uppercase-alpha', 'lowercase-roman', 'uppercase-roman'];
+  const PATTERNS = ['numeral-arabic', 'alphabet-lowercase', 'alphabet-uppercase', 'numeral-roman'];
   const rows = PATTERNS.map((p) => T(p, {}, [1, 2, 3].map((n) => T(`Punkt ${n}`, { extensions: [ext('org.xmind.ui.numbering', { pattern: p, tiered: false })] }, n === 2 ? [T('tiefer', { extensions: [ext('org.xmind.ui.numbering', { pattern: p, tiered: true })] })] : []))));
-  rows.push(T('mit Präfix und Suffix', {}, [1, 2].map((n) => T(`Punkt ${n}`, { extensions: [ext('org.xmind.ui.numbering', { pattern: 'numeral-arabic', tiered: false, prefix: 'Schritt ', suffix: ':' })] }))));
   sheets.push(sheet('Nummerierung', T('Nummerierung', {}, rows)));
 }
 

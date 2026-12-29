@@ -59,6 +59,20 @@ describe('numbering', () => {
     expect(idx.numbering.get(a1.id)).toBe('1.1.');
     expect(idx.numbering.has(a2.id)).toBe(false);
   });
+  it('knows the four patterns of XMind 27 and numbers nothing else', () => {
+    const numbers = (format: string): Array<string | undefined> => {
+      const root = createTopic('r');
+      const kids = [1, 2, 3, 4].map((n) => createTopic(`k${n}`, { numbering: { format, tiered: false, extra: {} } }));
+      root.children.attached.push(...kids);
+      const idx = buildSheetIndex(makeSheet(root));
+      return kids.map((k) => idx.numbering.get(k.id));
+    };
+    expect(numbers('numeral-arabic')).toEqual(['1.', '2.', '3.', '4.']);
+    expect(numbers('alphabet-lowercase')).toEqual(['a.', 'b.', 'c.', 'd.']);
+    expect(numbers('alphabet-uppercase')).toEqual(['A.', 'B.', 'C.', 'D.']);
+    expect(numbers('numeral-roman')).toEqual(['I.', 'II.', 'III.', 'IV.']);
+    expect(numbers('lowercase-alpha')).toEqual([undefined, undefined, undefined, undefined]);
+  });
   it('keeps an explicit suffix', () => {
     const root = createTopic('r', { numbering: { format: 'org.xmind.numbering.arabic', suffix: ')', extra: {} } });
     root.children.attached.push(createTopic('x'));

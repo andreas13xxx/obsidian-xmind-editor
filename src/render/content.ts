@@ -103,7 +103,8 @@ export interface ContentInput {
   markersAside?: number;
 }
 
-const TOKEN = /\n|[ \t]+|[\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af\uff00-\uffef]|[^\s\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af\uff00-\uffef]+/g;
+// a word may also break after a hyphen that is followed by a letter ("Standard-" / "Strukturen", XMind 27)
+const TOKEN = /\n|[ \t]+|[\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af\uff00-\uffef]|[^\s\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af\uff00-\uffef]+?-(?=[^\s\-\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af\uff00-\uffef])|[^\s\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af\uff00-\uffef]+/g;
 
 export function fontString(r: { fontStyle: string; weight: string; size: number; family: string }): string {
   return `${r.fontStyle} ${r.weight} ${+r.size.toFixed(2)}px ${r.family}`;
