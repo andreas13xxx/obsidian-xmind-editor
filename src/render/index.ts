@@ -1078,7 +1078,10 @@ function drawGrid(ctx: DrawCtx, grid: PlacedGrid): SVGGElement {
   const firstRow = grid.rows[0] && env.index.topics.get(grid.rows[0].topicId);
   const headFont = firstRow ? resolveStyle(env, firstRow, layout.topics.get(firstRow.id)?.role ?? 'main').fontSize : 14;
   // a grid without a theme is outlined in the colour of its title (XMind 27 screenshot: indigo)
-  const base = grid.kind === 'tree-table' ? style.borderColor ?? style.lineColor : grid.kind === 'grid' && !hasTopicTheme(env.theme) && style.fill ? style.fill : style.lineColor;
+  const own = grid.kind === 'tree-table' ? style.borderColor ?? style.lineColor : grid.kind === 'grid' && !hasTopicTheme(env.theme) && style.fill ? style.fill : style.lineColor;
+  // with a theme, a table inside another structure (a column of an org chart) is outlined in the colour of its own
+  // branch; without one XMind 27 keeps black lines (tables.xmind: "Zeitplan" and "Liste" as branches of a map)
+  const base = !isRoot && hasTopicTheme(env.theme) && style.fill ? style.fill : own;
   // a table inside another structure takes the hand-drawn look of its title
   const hand = !isRoot && style.handDrawn;
   const g = el(doc, 'g', { class: 'mw-layer mw-grid' });
