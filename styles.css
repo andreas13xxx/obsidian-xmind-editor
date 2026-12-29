@@ -122,6 +122,7 @@
 
 .mw-root {
   flex-direction: row;
+  position: relative;
 }
 
 .mw-root .mw-stage {
@@ -147,7 +148,9 @@
 .mw-root .mw-statusbar {
   position: absolute;
   z-index: 5;
-  background: var(--mw-surface, var(--background-primary));
+  background: color-mix(in srgb, var(--mw-surface, var(--background-primary)) 60%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   color: var(--mw-surface-text, var(--text-normal));
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-l);
@@ -296,12 +299,46 @@
 
 .mw-root .mw-sidebar {
   display: none;
-  flex: 0 0 280px;
+  position: absolute;
+  top: var(--size-4-2);
+  right: var(--size-4-2);
+  z-index: 5;
   flex-direction: column;
   width: 280px;
+  max-height: calc(100% - var(--size-4-4));
   overflow-y: auto;
-  background: var(--background-secondary);
-  border-left: 1px solid var(--background-modifier-border);
+  /* translucent, so the map stays visible behind the panel */
+  background: color-mix(in srgb, var(--background-secondary) 65%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-s);
+}
+
+.mw-drag-handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.mw-drag-handle:active {
+  cursor: grabbing;
+}
+
+.mw-popover-grip {
+  height: var(--size-4-3);
+  margin: calc(var(--size-4-2) * -1) calc(var(--size-4-2) * -1) var(--size-2-2);
+  border-radius: var(--radius-m) var(--radius-m) 0 0;
+}
+
+.mw-popover-grip::after {
+  content: '';
+  display: block;
+  width: 28px;
+  height: 3px;
+  margin: 5px auto 0;
+  border-radius: 2px;
+  background: var(--background-modifier-border-hover, var(--background-modifier-border));
 }
 
 .mw-root .mw-sidebar.is-open {
@@ -534,7 +571,9 @@
   box-shadow: var(--shadow-s);
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
-  background: var(--background-primary);
+  background: color-mix(in srgb, var(--background-primary) 70%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   color: var(--text-normal);
 }
 
@@ -636,6 +675,10 @@
   grid-template-columns: repeat(2, auto);
   gap: var(--size-2-2);
   padding: var(--size-4-2);
+}
+
+.mw-branch-menu.mw-pick-wide {
+  grid-template-columns: repeat(4, auto);
 }
 
 .mw-branch-menu .mw-branch-option {

@@ -2,7 +2,7 @@ import { setIcon } from 'obsidian';
 import { t } from '../i18n';
 import type { StringKey } from '../i18n';
 import type { StylePatch } from './style-menu';
-import { openPopover, reposition } from './dom';
+import { makeDraggable, openPopover, reposition } from './dom';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -205,6 +205,7 @@ const collapsedSections = new Set<StringKey>();
 export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, structures: ReadonlyArray<{ id: string; label: string }>, h: SidebarHandlers, branchPaths: (form: string) => string[], x2: SidebarExtras): void {
   host.empty();
   const head = host.createDiv({ cls: 'mw-sidebar-head' });
+  makeDraggable(host, head);
   head.createSpan({ text: t('sidebar.title'), cls: 'mw-sidebar-title' });
   const closeBtn = head.createEl('button', { cls: 'clickable-icon', attr: { type: 'button', 'aria-label': t('sidebar.toggle'), title: t('sidebar.toggle') } });
   setIcon(closeBtn, 'x');

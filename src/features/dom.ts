@@ -12,6 +12,42 @@ export function placeInViewport(el: HTMLElement, left: number, top: number): voi
 }
 
 /**
+ * Lets the user drag `el` by `handle`. Works for `position: fixed` and `position: absolute`
+ * elements; the new place is kept inside the offset parent (or the window for fixed ones).
+ * Returns true through `moved()` once the user has dragged it, so callers stop auto-placing it.
+ */
+export function makeDraggable(el: HTMLElement, handle: HTMLElement): { moved: () => boolean } {
+  let wasMoved = false;
+  handle.addEventListener('pointerdown', (e: PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button, input, select, [role="button"], [role="tab"]')) return;
+    const win = el.ownerDocument.defaultView;
+    const fixed = win?.getComputedStyle(el).position === 'fixed';
+    const box = fixed ? { left: 0, top: 0, width: win?.innerWidth ?? 1024, height: win?.innerHeight ?? 768 } : (el.offsetParent ?? el.parentElement)?.getBoundingClientRect() ?? { left: 0, top: 0, width: 1024, height: 768 };
+    const r = el.getBoundingClientRect();
+    const dx = e.clientX - r.left;
+    const dy = e.clientY - r.top;
+    handle.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent): void => {
+      wasMoved = true;
+      const l = Math.max(0, Math.min(ev.clientX - dx - box.left, box.width - el.offsetWidth));
+      const t = Math.max(0, Math.min(ev.clientY - dy - box.top, box.height - el.offsetHeight));
+      css(el, { left: `${l}px`, top: `${t}px`, right: 'auto', bottom: 'auto', transform: 'none' });
+    };
+    const up = (): void => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+    e.preventDefault();
+  });
+  handle.classList.add('mw-drag-handle');
+  return { moved: () => wasMoved };
+}
+
+/**
  * Popover next to `anchor`; closes on outside press, Escape, or when `close()` is called.
  * Returns the content element and the close function.
  */
@@ -35,13 +71,18 @@ export function openPopover(anchor: HTMLElement, cls = ''): { el: HTMLElement; c
   }
   doc.addEventListener('pointerdown', onDown, true);
   doc.addEventListener('keydown', onKey, true);
+  const grip = el.createDiv({ cls: 'mw-popover-grip', attr: { 'aria-hidden': 'true' } });
+  popoverDrag.set(el, makeDraggable(el, grip));
   const r = anchor.getBoundingClientRect();
   // Position after content is added by the caller: place now, callers may call placePopover again.
   css(el, { left: `${r.left}px`, top: `${r.bottom + 2}px` });
   return { el, close };
 }
 
+const popoverDrag = new WeakMap<HTMLElement, { moved: () => boolean }>();
+
 export function reposition(el: HTMLElement, anchor: HTMLElement): void {
+  if (popoverDrag.get(el)?.moved()) return;
   const r = anchor.getBoundingClientRect();
   placeInViewport(el, r.left, r.bottom + 2);
 }
