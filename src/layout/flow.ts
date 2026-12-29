@@ -52,6 +52,8 @@ export interface Node {
   side: Side;
   shape: ConnectorShape;
   ext: Ext;
+  /** Drawn as an underline: branch lines end at the bottom edge, not at the middle (see columnOf). */
+  underline?: boolean;
   /** Offset of this node's center from its parent's center (set by the parent). */
   rx: number;
   ry: number;
@@ -200,6 +202,7 @@ function makeNode(
     side,
     shape: r.spec?.shape ?? 'straight',
     ext: { l: w / 2, r: w / 2, t: h / 2, b: h / 2 + below },
+    ...(own.underline && !block && { underline: true }),
     rx: 0,
     ry: 0,
     kids: [],
@@ -400,6 +403,10 @@ function siblingGap(node: Node, vGap: number): number {
 function columnOf(node: Node, list: Node[], dir: Side, gap: number, vGap: number): void {
   if (!list.length) return;
   const H = stack(list, vGap);
+  // XMind centres the points where the branch lines end on the parent: an underlined topic's line ends at the bottom of its
+  // box, so the column moves up by half the box height of the outermost children (1 child: its underline is level with the parent's middle)
+  const lift = ((list[0]!.underline ? list[0]!.h : 0) + (list[list.length - 1]!.underline ? list[list.length - 1]!.h : 0)) / 4;
+  for (const k of list) k.ry -= lift;
   let far = 0;
   for (const k of list) {
     if (dir === 'right') {
@@ -412,8 +419,8 @@ function columnOf(node: Node, list: Node[], dir: Side, gap: number, vGap: number
   }
   if (dir === 'right') node.ext.r = Math.max(node.ext.r, far);
   else node.ext.l = Math.max(node.ext.l, far);
-  node.ext.t = Math.max(node.ext.t, H / 2);
-  node.ext.b = Math.max(node.ext.b, H / 2);
+  node.ext.t = Math.max(node.ext.t, H / 2 + lift);
+  node.ext.b = Math.max(node.ext.b, H / 2 - lift);
 }
 
 /** Brace spine halfway between parent and children, from the first to the last child's centre (as XMind). */

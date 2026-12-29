@@ -16,8 +16,8 @@ export interface Size {
 export interface Rect extends Point, Size {}
 
 /** Measures a topic box (text, markers, image, labels). Provided by the renderer. */
-/** `below` is the extra height under the box (labels hang there); the box itself is `width` x `height`. */
-export type MeasureFn = (topic: Topic, role: TopicRole, opts?: MeasureOpts) => Size & { below?: number };
+/** `below` is the extra height under the box (labels hang there); the box itself is `width` x `height`. `underline`: the topic is drawn as a line under its text, which is where branch lines end. */
+export type MeasureFn = (topic: Topic, role: TopicRole, opts?: MeasureOpts) => Size & { below?: number; underline?: boolean };
 
 /** `textWidth`: wrap the title at this width instead of the role default (table cells). */
 export interface MeasureOpts {
@@ -159,7 +159,7 @@ export interface LayoutContext {
   readonly result: LayoutResult;
   /** Resolve the engine for a topic (own structureClass, else inherited one). */
   engineFor(topic: Topic, inherited: string): LayoutEngine;
-  measure(topic: Topic, role: TopicRole, opts?: MeasureOpts): Size & { below?: number };
+  measure(topic: Topic, role: TopicRole, opts?: MeasureOpts): Size & { below?: number; underline?: boolean };
 }
 
 export interface LayoutApi {

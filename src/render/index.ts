@@ -1189,10 +1189,10 @@ export function createSheetRenderer(doc: Document, rendererOptions: RendererOpti
     env = { palette: { ...paper, accent: livePalette(false).accent, onAccent: livePalette(false).onAccent }, baseFont: liveFont(), theme: sheet.theme, index };
   };
 
-  const measure: MeasureFn = (topic: Topic, role: TopicRole, opts?: MeasureOpts): Size & { below: number } => {
+  const measure: MeasureFn = (topic: Topic, role: TopicRole, opts?: MeasureOpts): Size & { below: number; underline: boolean } => {
     const style = resolveStyle(env, topic, role);
     const c = layoutContent({ topic, role, style, numbering: env.index.numbering.get(topic.id), imageSize: topic.image ? imageSizeOf(topic) : undefined, hiddenLabels: hiddenLabelsOf(env.index, topic), ...(opts?.textWidth !== undefined && { textWidth: opts.textWidth }) }, width);
-    return { width: c.width, height: c.height, below: c.below };
+    return { width: c.width, height: c.height, below: c.below, underline: style.shape === 'underline' || style.shape === 'doubleUnderline' };
   };
 
   const imageUrl = (src: string): string | undefined => {
