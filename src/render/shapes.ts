@@ -322,7 +322,8 @@ function splineSegments(pts: readonly Point[]): Array<[Point, Point, Point, Poin
 function curveSegment(a: Point, b: Point, axis?: Axis): [Point, Point, Point, Point] {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  if (axis === 'h' || (axis === undefined && Math.abs(dx) >= Math.abs(dy))) return [a, { x: a.x + dx / 2, y: a.y }, { x: b.x - dx / 2, y: b.y }, b];
+  if (axis === 'h' || (axis === undefined && Math.abs(dx) >= Math.abs(dy))) // XMind's curve is a quadratic arc with its corner at (a.x, b.y): it leaves the parent steeply and flattens into the child
+    return [a, { x: a.x, y: a.y + (dy * 2) / 3 }, { x: b.x - (dx * 2) / 3, y: b.y }, b];
   return [a, { x: a.x, y: a.y + dy / 2 }, { x: b.x, y: b.y - dy / 2 }, b];
 }
 
@@ -341,6 +342,9 @@ function elbowPoints(a: Point, b: Point, ratio = 0.5, axis?: Axis): Point[] {
 function curveFrom(a: Point, b: Point, t: Point): [Point, Point, Point, Point] {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
+  // fan from the side of a topic: XMind draws a quadratic arc with its corner at (a.x, b.y), so the line leaves the border
+  // steeply and flattens into the child (not an S-curve)
+  if (t.x !== 0 && t.y === 0 && dx * t.x > 0) return [a, { x: a.x, y: a.y + (dy * 2) / 3 }, { x: b.x - (dx * 2) / 3, y: b.y }, b];
   const k1 = t.x !== 0 ? Math.abs(dx) / 2 : Math.max(24, Math.abs(dy) * 0.6);
   const k2 = Math.max(24, Math.abs(dx) / 2);
   return [a, { x: a.x + t.x * k1, y: a.y + t.y * k1 }, { x: b.x - Math.sign(dx || 1) * k2, y: b.y }, b];

@@ -163,3 +163,13 @@ describe('XMind 27 object shapes', () => {
     expect(summaryPath(b, 'org.xmind.summaryShape.fold')).toBe(paths[0]);
   });
 });
+
+describe('curve connector', () => {
+  it('is an arc with its corner at (parent.x, child.y), not an S-curve', async () => {
+    const { connectorGeometry } = await import('../../src/render/shapes');
+    const g = connectorGeometry([{ x: 0, y: 0 }, { x: 90, y: 60 }], 'curve');
+    const seg = g.segments?.[0];
+    expect(seg?.[1]).toEqual({ x: 0, y: 40 });
+    expect(seg?.[2]).toEqual({ x: 30, y: 60 });
+  });
+});
