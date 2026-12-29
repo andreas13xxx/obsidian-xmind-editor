@@ -72,7 +72,7 @@ describe('SheetRenderer', () => {
     const markers = [...svg.querySelectorAll(`[data-topic-id="${ids.child.id}"] .mw-marker`)];
     expect(markers).toHaveLength(5);
     expect(svg.querySelector('[data-marker-id="totally-unknown"] title')?.textContent).toBe('totally-unknown');
-    expect(svg.querySelectorAll(`[data-topic-id="${ids.rich.id}"] .mw-marker`)).toHaveLength(1); // task.progress
+    expect(svg.querySelectorAll(`[data-topic-id="${ids.rich.id}"] .mw-marker`)).toHaveLength(1); // planned task: its priority badge (XMind 27)
     expect(svg.querySelectorAll(`[data-topic-id="${ids.child.id}"] .mw-label`)).toHaveLength(2);
     expect(svg.querySelector(`[data-topic-id="${ids.child.id}"] [data-indicator="note"]`)).not.toBeNull();
     expect(svg.querySelector(`[data-topic-id="${ids.child.id}"] [data-indicator="link"]`)).not.toBeNull();

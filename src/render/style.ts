@@ -645,14 +645,16 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   } else if (!Number.isFinite(borderWidth)) {
     // XMind's default skeleton under a colour theme: main topics coloured by branch have no border
     const branchFilled = role === 'main' && fillInherits && plainSkeleton && hasTopicTheme(env.theme);
-    borderWidth = !branchFilled && (role === 'main' || role === 'floating' || role === 'callout' || role === 'summary') ? 1.5 : 0;
+    // without a theme XMind 27 outlines the central topic too, in the dark line colour (screenshots of the suite files)
+    const plainCentral = role === 'central' && !hasTopicTheme(env.theme);
+    borderWidth = !branchFilled && (role === 'main' || role === 'floating' || role === 'callout' || role === 'summary' || plainCentral) ? 1.5 : 0;
   }
   // a main topic of a multi-colour theme takes its branch colour for the border (Fisch.xmind timeline, XMind screenshot)
   const bcInherits = layers.some((l) => l?.['border-line-color'] === 'inherited');
   const branchBorder = (role === 'main' || (role === 'sub' && bcInherits)) && colors !== undefined && branch >= 0;
   const ownShapeBorder = role === 'sub' && !bwRaw && !underlined && borderWidth > 0;
   // an underline of XMind's default skeleton takes the branch colour, whatever the central topic's border says
-  const borderColor = borderWidth > 0 ? (underlined && plainSkeleton && hasTopicTheme(env.theme) ? lineColor : bcRaw ? normColor(bcRaw) : role === 'summary' && !themeRole ? '#0a4f48' : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' ? p.line : p.border) : null;
+  const borderColor = borderWidth > 0 ? (underlined && plainSkeleton && hasTopicTheme(env.theme) ? lineColor : bcRaw ? normColor(bcRaw) : role === 'summary' && !themeRole ? '#0a4f48' : underlined || branchBorder || ownShapeBorder ? lineColor : role === 'main' || role === 'central' ? p.line : p.border) : null;
 
   const lc = get('line-class');
 

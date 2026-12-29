@@ -14,6 +14,7 @@ Map Weaver reads and writes the XMind file format itself. You do not need XMind 
 - **Looks like XMind:** themes with branch colours, shapes, hand-drawn lines, borders, arrows, tapered lines, markers, labels, numbering, notes, links, images, tasks, boundaries, summaries, relationships and floating topics.
 - **Sidebar** for the selected topic: font, text style, fill, border, shape, width, opacity, branch line and arrows, structure and numbering of sub-topics. Select a boundary, summary or relationship to change its style. Sections fold. A theme picker changes the look of the whole sheet.
 - **Brainstorm mode:** type ideas fast against a timer.
+- **Outline view:** the sheet as an indented list, like XMind's outliner. Edit titles in place; Enter adds the next topic. Planned tasks show their progress, dates and days.
 - **Keyboard first:** `Tab` adds a child, `Enter` a sibling, `Mod+Enter` edits the note. All commands are listed in *Settings → Hotkeys* (search for "Map Weaver").
 - **Save as you like:** autosave with a delay, or save with `Mod+S`. If the file changes outside the editor, you can keep yours, load theirs or save a copy.
 - **Export** as PNG, SVG or Markdown.
@@ -61,7 +62,7 @@ The plugin works offline. One optional setting, **Load missing fonts online** (o
 ## Limits
 
 - The look matches XMind closely, but not pixel by pixel. Fonts that XMind ships (for example NeverMind, Arvo, Avenir and Montserrat) are not included, so text can wrap a little differently.
-- XMind's Gantt view (tasks on a time axis, built from start and due dates) is not drawn; maps made from XMind's Gantt templates use the grid structure and are drawn. Task dates, priority and progress of XMind 27 are kept but not shown.
+- The Gantt chart (toolbar button or the command *Gantt chart*) shows the planned tasks of a sheet, read-only: dates and durations are changed in XMind. Maps from XMind's Gantt templates use the grid structure and are drawn as maps.
 - Unknown parts of a file are kept, but not shown.
 
 ## Develop

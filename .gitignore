@@ -6,3 +6,7 @@ main.js
 
 # The pictures drawn by `npm run visual` stay on your machine. The sample suite in test/suite/ is committed.
 test/visual/
+
+# Maps and pictures that other people own stay out of the repository (older checkouts still have these folders).
+test/fixtures/
+samples/

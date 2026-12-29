@@ -10,6 +10,8 @@ import { openMarkerPicker } from '../features/marker-picker';
 import { NoteModal } from '../features/note-modal';
 import { PromptModal } from '../features/prompt-modal';
 import { renderSheetTabs } from '../features/sheet-tabs';
+import { GanttModal } from '../features/gantt';
+import { renderOutline } from '../features/outline-view';
 import { renderSidebar } from '../features/sidebar';
 import type { ObjectModel } from '../features/sidebar';
 import { THEME_PRESETS } from '../features/themes';
@@ -29,6 +31,10 @@ import {
   SUPPORTED_STRUCTURES,
   effectiveStructure,
   isGridStructure,
+  rename,
+  setFolded,
+  addChild,
+  addSibling,
   gridColumns,
   alignByLevelOf,
   setExtendedStyle,
@@ -120,6 +126,10 @@ export class MindMapView extends FileView {
   private svg?: SVGSVGElement;
   private messageEl?: HTMLElement;
   private tabsEl?: HTMLElement;
+  /** Outline view (XMind's "Outliner"): shown instead of the canvas while on. */
+  private outlineEl?: HTMLElement;
+  private outlineOn = false;
+  private outlineFocus?: string;
   private sidebarEl?: HTMLElement;
   private stageEl?: HTMLElement;
   private nodesEl?: HTMLElement;
@@ -224,6 +234,8 @@ export class MindMapView extends FileView {
     canvas.appendChild(svg);
     this.svg = svg;
     this.messageEl = canvas.createDiv({ cls: 'mw-status', text: t('error.loading') });
+    this.outlineEl = stage.createDiv({ cls: 'mw-outline' });
+    this.outlineEl.hide();
     this.tabsEl = stage.createDiv({ cls: 'mw-sheet-tabs' });
     this.sidebarEl = el.createDiv({ cls: 'mw-sidebar', attr: { 'aria-label': t('sidebar.title') } });
     this.setSidebar(sidebarOpen);
@@ -346,6 +358,7 @@ export class MindMapView extends FileView {
     this.setSvgVisible(true);
     this.pendingFit = !keepView || !this.viewports.has(this.sheetId);
     this.renderTabs();
+    if (this.outlineOn) this.renderOutlineNow();
     this.relayout();
     this.updateTools();
     this.canvasFocusSoon();
@@ -422,7 +435,8 @@ export class MindMapView extends FileView {
   private relayout(): void {
     const wb = this.wb;
     const svg = this.svg;
-    if (!wb || !svg) return;
+    // the canvas is hidden behind the outline (0x0): lay out and fit when the map comes back
+    if (!wb || !svg || this.outlineOn) return;
     try {
       const sheet = this.currentSheet();
       const dark = isDarkTheme();
@@ -527,6 +541,7 @@ export class MindMapView extends FileView {
 
   private onModelChange(_changed: string[]): void {
     this.modelVersion += 1;
+    if (this.outlineOn) this.renderOutlineNow();
     if (this.save.markDirty()) this.scheduleAutosave();
     this.updateStatus();
     this.updateTools();
@@ -559,6 +574,8 @@ export class MindMapView extends FileView {
       { id: 'style', icon: 'palette', label: t('toolbar.style'), onClick: (b) => this.openStyle(b) },
       { sep: true },
       { id: 'brainstorm', icon: 'lightbulb', label: t('toolbar.brainstorm'), onClick: () => this.toggleBrainstorm() },
+      { id: 'gantt', icon: 'gantt-chart', label: t('toolbar.gantt'), onClick: () => this.openGantt() },
+      { id: 'outline', icon: 'list-tree', label: t('toolbar.outline'), onClick: () => this.toggleOutline() },
       { sep: true },
       { id: 'undo', icon: 'undo-2', label: t('toolbar.undo'), onClick: run(CMD.undo) },
       { id: 'redo', icon: 'redo-2', label: t('toolbar.redo'), onClick: run(CMD.redo) },
@@ -631,6 +648,50 @@ export class MindMapView extends FileView {
     const kids = [...t0.children.attached, ...t0.children.detached, ...t0.children.callout, ...t0.children.summary] as Array<typeof t0>;
     for (const k of kids) n += this.countTopics(k);
     return n;
+  }
+
+  /** Switches between the map and the outline view of the current sheet. */
+  toggleOutline(): void {
+    this.outlineOn = !this.outlineOn;
+    this.canvas?.toggle(!this.outlineOn);
+    this.outlineEl?.toggle(this.outlineOn);
+    this.toolbar?.setPressed('outline', this.outlineOn);
+    if (this.outlineOn) this.renderOutlineNow();
+    else {
+      this.modelVersion += 1; // the map was not laid out while hidden
+      this.requestRender();
+    }
+  }
+
+  private renderOutlineNow(): void {
+    const host = this.outlineEl;
+    if (!host || !this.wb || !this.outlineOn) return;
+    // keep the caret in the title being edited when another edit redraws the outline
+    const active = host.ownerDocument.activeElement;
+    const forced = this.outlineFocus;
+    const focus = forced ?? (active && host.contains(active) ? active.getAttribute('data-topic-id') ?? undefined : undefined);
+    this.outlineFocus = undefined;
+    // where the caret sits in that title, so a redraw does not move it to the end
+    const sel = host.ownerDocument.getSelection();
+    const caret = !forced && focus && active && host.contains(active) && sel?.anchorNode && active.contains(sel.anchorNode) ? sel.anchorOffset : undefined;
+    // a title committed on blur after a sheet switch must still go to the sheet it was shown for
+    const sid = this.sheetId;
+    renderOutline(host, this.currentSheet(), {
+      rename: (id, title) => this.exec(() => rename(sid, id, title)),
+      fold: (id, folded) => this.exec(() => setFolded(sid, [id], folded)),
+      addAfter: (id) => {
+        const sheet = this.currentSheet();
+        const cmd = id === sheet.rootTopic.id ? addChild(sid, id) : addSibling(sid, id);
+        this.outlineFocus = cmd.topicId;
+        this.exec(() => cmd);
+      },
+      select: (id) => this.selection.select(id),
+    }, focus, caret);
+  }
+
+  /** Read-only Gantt chart of the current sheet's planned tasks. */
+  openGantt(): void {
+    if (this.wb) new GanttModal(this.app, this.currentSheet().rootTopic).open();
   }
 
   private renderSidebarNow(): void {
@@ -876,6 +937,7 @@ export class MindMapView extends FileView {
     this.wb.activeSheetId = id;
     this.pendingFit = true;
     this.renderTabs();
+    if (this.outlineOn) this.renderOutlineNow();
     this.modelVersion += 1; // forces a relayout of the other sheet
     this.relayout();
     this.updateTools();

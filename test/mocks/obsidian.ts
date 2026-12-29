@@ -253,6 +253,9 @@ export function installDomHelpers(): void {
   P.toggleClass = function (this: Element, c: string, on: boolean): void {
     this.classList.toggle(c, on);
   };
+  P.setCssProps = function (this: HTMLElement, props: Record<string, string>): void {
+    for (const [k, v] of Object.entries(props)) this.style.setProperty(k, v);
+  };
   P.setText = function (this: Element, t: string): void {
     this.textContent = t;
   };

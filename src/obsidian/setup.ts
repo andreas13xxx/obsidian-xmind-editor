@@ -155,6 +155,8 @@ function registerCommands(ctx: MapWeaverContext): void {
   exp('svg', 'cmd.exportSvg');
   exp('markdown', 'cmd.exportMarkdown');
   inView('toggle-brainstorm', t('cmd.brainstorm'), (v) => v.toggleBrainstorm(), { icon: 'lightbulb' });
+  inView('open-gantt', t('toolbar.gantt'), (v) => v.openGantt(), { icon: 'gantt-chart' });
+  inView('toggle-outline', t('toolbar.outline'), (v) => v.toggleOutline(), { icon: 'list-tree' });
   inView('zoom-in', t('cmd.zoomIn'), (v) => v.zoomBy(1.25));
   inView('zoom-out', t('cmd.zoomOut'), (v) => v.zoomBy(0.8));
   inView('zoom-reset', t('cmd.zoomReset'), (v) => v.zoomReset());
