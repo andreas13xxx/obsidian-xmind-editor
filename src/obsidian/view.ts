@@ -435,7 +435,8 @@ export class MindMapView extends FileView {
   private relayout(): void {
     const wb = this.wb;
     const svg = this.svg;
-    if (!wb || !svg) return;
+    // the canvas is hidden behind the outline (0x0): lay out and fit when the map comes back
+    if (!wb || !svg || this.outlineOn) return;
     try {
       const sheet = this.currentSheet();
       const dark = isDarkTheme();
@@ -656,7 +657,10 @@ export class MindMapView extends FileView {
     this.outlineEl?.toggle(this.outlineOn);
     this.toolbar?.setPressed('outline', this.outlineOn);
     if (this.outlineOn) this.renderOutlineNow();
-    else this.requestRender();
+    else {
+      this.modelVersion += 1; // the map was not laid out while hidden
+      this.requestRender();
+    }
   }
 
   private renderOutlineNow(): void {
@@ -664,8 +668,12 @@ export class MindMapView extends FileView {
     if (!host || !this.wb || !this.outlineOn) return;
     // keep the caret in the title being edited when another edit redraws the outline
     const active = host.ownerDocument.activeElement;
-    const focus = this.outlineFocus ?? (active && host.contains(active) ? active.getAttribute('data-topic-id') ?? undefined : undefined);
+    const forced = this.outlineFocus;
+    const focus = forced ?? (active && host.contains(active) ? active.getAttribute('data-topic-id') ?? undefined : undefined);
     this.outlineFocus = undefined;
+    // where the caret sits in that title, so a redraw does not move it to the end
+    const sel = host.ownerDocument.getSelection();
+    const caret = !forced && focus && active && host.contains(active) && sel?.anchorNode && active.contains(sel.anchorNode) ? sel.anchorOffset : undefined;
     // a title committed on blur after a sheet switch must still go to the sheet it was shown for
     const sid = this.sheetId;
     renderOutline(host, this.currentSheet(), {
@@ -678,7 +686,7 @@ export class MindMapView extends FileView {
         this.exec(() => cmd);
       },
       select: (id) => this.selection.select(id),
-    }, focus);
+    }, focus, caret);
   }
 
   /** Read-only Gantt chart of the current sheet's planned tasks. */

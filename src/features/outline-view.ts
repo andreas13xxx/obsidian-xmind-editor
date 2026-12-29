@@ -18,7 +18,7 @@ const DAY = 86400000;
  * main topics as headings with a fold triangle, deeper levels as bullets. Planned tasks show a progress ring and pills
  * with their dates and days. Titles are edited in place; Enter adds the next topic.
  */
-export function renderOutline(host: HTMLElement, sheet: Sheet, h: OutlineHandlers, focusId?: string): void {
+export function renderOutline(host: HTMLElement, sheet: Sheet, h: OutlineHandlers, focusId?: string, caret?: number): void {
   host.empty();
   const lang = getLang() === 'de' ? 'de-DE' : 'en-US';
   const fmt = new Intl.DateTimeFormat(lang, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
@@ -99,8 +99,13 @@ export function renderOutline(host: HTMLElement, sheet: Sheet, h: OutlineHandler
     window.requestAnimationFrame(() => {
       el.focus();
       const r = el.ownerDocument.createRange();
-      r.selectNodeContents(el);
-      r.collapse(false);
+      const text = el.firstChild;
+      if (caret !== undefined && text?.nodeType === 3) r.setStart(text, Math.min(caret, (text as Text).length));
+      else {
+        r.selectNodeContents(el);
+        r.collapse(false);
+      }
+      r.collapse(true);
       const s = el.ownerDocument.getSelection();
       s?.removeAllRanges();
       s?.addRange(r);
