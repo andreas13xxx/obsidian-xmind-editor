@@ -365,8 +365,8 @@ describe('grid.brainstorming.root', () => {
     const r = layoutSheetWithWarnings(sheetOf(root), options);
     expect(r.warnings).toEqual([]);
     const l = r.result;
-    expect(l.grid?.look).toBe('brainstorm');
-    expect(l.grid?.lines).toHaveLength(4);
+    expect(l.grids[0]?.look).toBe('brainstorm');
+    expect(l.grids[0]?.lines).toHaveLength(4);
     expect(get(l, 'a').look).toBe('title');
     expect(get(l, 'a1').look).toBe('card');
     // the third box no longer fits next to the first two and wraps

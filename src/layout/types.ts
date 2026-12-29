@@ -95,10 +95,12 @@ export interface PlacedSummary {
   topicId: string;
 }
 
-/** Table of a spreadsheet structure: the renderer draws the header row and the grid lines from it. */
+/** One table or grid on a sheet: the renderer draws its header row and grid lines from it. */
 export interface PlacedGrid {
   /** `tree-table`: only outlined cells; no header row. Default: spreadsheet. */
   kind?: 'spreadsheet' | 'tree-table' | 'grid';
+  /** Topic whose structure made this table (its title): the renderer takes colours and line style from it. */
+  owner: string;
   /** Grey cells with a thin light outline (brainstorming grid). */
   look?: 'brainstorm';
   /** Line pattern of the outlined cells (grid structure, `grid-cell-border-line-pattern`, e.g. `dash`); default solid. */
@@ -107,14 +109,8 @@ export interface PlacedGrid {
   lineWidth?: number;
   rect: Rect;
   title: Rect;
-  /** Title bars of further tables on the same sheet (tables inside another structure). */
-  moreTitles?: Rect[];
-  /** Topic (table title) each outlined cell, and each further title bar, belongs to: the renderer takes the line colour from it. */
-  lineOwners?: string[];
-  titleOwner?: string;
-  moreTitleOwners?: string[];
   corner?: Rect;
-  /** Extra outlined cells (tree table). */
+  /** Outlined cells (tree table, grid, the body cells of a spreadsheet). */
   lines?: Rect[];
   columns: Array<{ title: string; rect: Rect }>;
   rows: Array<{ topicId: string; rect: Rect }>;
@@ -125,7 +121,8 @@ export interface LayoutResult {
   connectors: Connector[];
   boundaries: PlacedBoundary[];
   summaries: PlacedSummary[];
-  grid?: PlacedGrid;
+  /** Every table and grid of the sheet, in layout order (a table can be a branch of a map, so there may be several). */
+  grids: PlacedGrid[];
   /** Box of the marker legend, when the sheet shows one. */
   legend?: Rect;
   bounds: Rect;

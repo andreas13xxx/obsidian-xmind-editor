@@ -43,6 +43,8 @@ const MIN_TITLE_H = 70;
 const CELL_VPAD = 18;
 /** Space between the cell edge and its text. */
 export const CELL_INSET = 12;
+/** Room around a cell's text in a table inside another structure. */
+const INNER_PAD = 8;
 
 interface Cell {
   topic: Topic;
@@ -96,7 +98,19 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
       if (w !== undefined && !c.leaf) colW[c.col] = Math.max(colW[c.col] as number, w);
       else if (w !== undefined && c.col === colCount - 1) colW[c.col] = Math.max(colW[c.col] as number, w);
     }
+    // a table inside another structure is as compact as its texts (XMind 27, tables.xmind: "Zeitplan" as a branch of a map)
+    const inner = titleRole !== 'central';
+    if (inner) {
+      for (const c of cells) {
+        if (!c.leaf || c.col === colCount - 1) colW[c.col] = Math.max(colW[c.col] as number, ctx.measure(c.topic, 'sub').width + INNER_PAD * 2);
+      }
+    }
     for (let i = 0; i < colW.length; i++) if (!colW[i]) colW[i] = bottom ? (i === 0 ? BOTTOM_FIRST_COL_W : BOTTOM_COL_W) : left && !right ? LEFT_COL_W : DEFAULT_COL_W;
+    if (inner && !left) {
+      // the title bar is at least as wide as its own box
+      const need = ctx.measure(topic, titleRole).width - colW.reduce((a, b) => a + b, 0);
+      if (need > 0) colW[colW.length - 1] = (colW[colW.length - 1] as number) + need;
+    }
     const width = colW.reduce((a, b) => a + b, 0);
     const colX: number[] = [];
     let x = 0;
@@ -112,12 +126,12 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
     };
 
     // row heights
-    const rowH: number[] = Array.from({ length: rowCount }, () => (bottom ? BOTTOM_ROW_H : MIN_ROW_H));
+    const rowH: number[] = Array.from({ length: rowCount }, () => (inner ? 0 : bottom ? BOTTOM_ROW_H : MIN_ROW_H));
     const heights = new Map<string, number>();
     for (const c of cells) {
       const role = c.col === 0 && titleRole === 'central' ? 'main' : 'sub';
       const m = ctx.measure(c.topic, role, { textWidth: Math.max(20, span(c) - CELL_INSET * 2) });
-      const h = m.height + (m.below ?? 0) + CELL_VPAD;
+      const h = m.height + (m.below ?? 0) + (inner ? INNER_PAD : CELL_VPAD);
       heights.set(c.topic.id, h);
       if (c.rows === 1) rowH[c.row] = Math.max(rowH[c.row] as number, h, bottom && c.col === 0 ? BOTTOM_MAIN_ROW_H : 0);
     }
@@ -136,9 +150,10 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
       y += h;
     }
 
-    const title = ctx.measure(topic, 'central', { textWidth: Math.max(20, (left ? (right ? RIGHT_TITLE_W : LEFT_TITLE_W) : width) - CELL_INSET * 2) });
+    const title = ctx.measure(topic, titleRole, { textWidth: Math.max(20, (left ? (right ? RIGHT_TITLE_W : LEFT_TITLE_W) : width) - CELL_INSET * 2) });
     // a left title is a column as high as the body (at least its own text)
-    const titleH = left ? Math.max(MIN_TITLE_H, title.height, y) : Math.max(bottom ? BOTTOM_TITLE_H : MIN_TITLE_H, title.height);
+    const minTitle = inner ? 0 : MIN_TITLE_H;
+    const titleH = left ? Math.max(minTitle, title.height, y) : Math.max(bottom && !inner ? BOTTOM_TITLE_H : minTitle, title.height);
     return { cells, colCount, colW, colX, rowH, rowY, width, titleH, bodyH: y, span };
 }
 
@@ -175,7 +190,6 @@ function makeEngine(ids: string[], left: boolean, titleRight = false, bottom = f
       if (extra) (ctx as Partial<InternalContext>).warnings?.push(`Tree table topic "${c.title}" (topic ${c.id}) has callouts, summaries, boundaries or floating topics; they are not shown yet.`);
     }
     const lines: Rect[] = [];
-    const owners: string[] = [];
     const body = left || bottom ? top : top + titleH;
     const bodyX = titleRight ? x0 : x0 + tw;
     const parents = new Map<string, string>();
@@ -191,7 +205,6 @@ function makeEngine(ids: string[], left: boolean, titleRight = false, bottom = f
         height: rowH.slice(c.row, c.row + c.rows).reduce((a, b) => a + b, 0),
       };
       lines.push(rect);
-      owners.push(topic.id);
       ctx.result.topics.set(c.topic.id, {
         topic: c.topic,
         role: c.col === 0 && titleRole === 'central' ? 'main' : 'sub',
@@ -207,20 +220,7 @@ function makeEngine(ids: string[], left: boolean, titleRight = false, bottom = f
       });
     }
     const tableRect: Rect = { x: x0, y: top, width: totalW, height: totalH };
-    const before = ctx.result.grid;
-    if (before?.kind === 'tree-table') {
-      // several tables on one sheet (columns of an org chart): keep the lines of every one of them
-      const x1 = Math.min(before.rect.x, tableRect.x), y1 = Math.min(before.rect.y, tableRect.y);
-      const x2 = Math.max(before.rect.x + before.rect.width, tableRect.x + tableRect.width);
-      const y2 = Math.max(before.rect.y + before.rect.height, tableRect.y + tableRect.height);
-      before.rect = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
-      before.moreTitles = [...(before.moreTitles ?? []), titleRect];
-      before.moreTitleOwners = [...(before.moreTitleOwners ?? []), topic.id];
-      before.lines = [...(before.lines ?? []), ...lines];
-      before.lineOwners = [...(before.lineOwners ?? []), ...owners];
-      return;
-    }
-    ctx.result.grid = { kind: 'tree-table', rect: tableRect, title: titleRect, columns: [], rows: [], lines, lineOwners: owners, titleOwner: topic.id };
+    ctx.result.grids.push({ kind: 'tree-table', owner: topic.id, rect: tableRect, title: titleRect, columns: [], rows: [], lines });
   },
 };
 }

@@ -1,27 +1,22 @@
 import type { Point, Topic } from '../model/types';
-import type { LayoutContext, LayoutEngine, Rect } from './types';
+import type { LayoutContext, LayoutEngine, Rect, TopicRole } from './types';
 import { build, place } from './flow';
 import type { Node } from './flow';
 
 /**
- * Grid structure (org.xmind.ui.grid), read from "Supply Chain Optimization.xmind" (XMind 27) and its thumbnail:
- * the central topic is a title above the grid; its attached topics are the cells, laid out row by row in
+ * Grid structure (org.xmind.ui.grid), read from "Supply Chain Optimization.xmind" (XMind 27) and XMind 27 screenshots
+ * of test/suite/tables.xmind: the title sits above the grid; its attached topics are the cells, laid out row by row in
  * `grid-number-of-columns` columns. Floating topics (labels, bars) sit on the grid where the file puts them.
  *
- * Sizes measured on the thumbnail: a cell is 201px wide and 77px high; the title is centred over the grid and sits
- * directly above it. Cells are outlined in the central topic's line colour. A cell is never narrower than the default
- * (its `customWidth` only widens the column); a row is as high as its tallest cell.
+ * Every cell holds its topic as a box of its own size, with its sub-topics hanging to the right like a logic chart. A
+ * column is as wide as its widest cell content plus the padding, a row as high as its tallest (tables.xmind: "Zelle 2"
+ * in a narrow column next to the wide "Zelle 3" chart). Supply Chain's wide cells come from the cells' `customWidth`.
  *
- * Sub-topics of a cell hang to its right like a logic chart (as in the spreadsheet); the column and row grow to hold
- * them.
- *
- * Read: `grid-cell-content-align` (cell), `grid-cell-border-line-width` and `grid-cell-border-line-pattern` (central
- * topic), `grid-cell-fill-pattern` (cell; `none` leaves the cell unfilled, drawn by the renderer).
+ * Read: `grid-cell-content-align` (cell; `center` centres the box, otherwise it sits at the top left),
+ * `grid-cell-border-line-width` and `grid-cell-border-line-pattern` (title topic).
  */
 export const GRID_IDS = ['org.xmind.ui.grid'];
 
-const CELL_W = 201;
-const CELL_H = 77;
 /** Space between a cell's edge and its content, measured on an XMind 27 screenshot (box 24px from the left edge, rows 36px above and below). */
 const CELL_PAD_X = 24;
 const CELL_PAD_Y = 18;
@@ -40,54 +35,85 @@ export function extendedStyle(topic: Topic): Record<string, string> {
 }
 
 /**
- * Number of columns of a grid: the extended style of the central topic, at least 1. Without one XMind 27 makes the grid
- * about square: 5 cells in 3 columns, 3 cells in 2 (Strukturen-Test-2.xmind, Pruefungen-Test.xmind).
+ * Number of columns of a grid: the extended style of the title topic, at least 1. Without one XMind 27 uses 2 columns
+ * (tables.xmind: 4 and 7 cells; Pruefungen-Test.xmind: 3 cells). Strukturen-Test-2.xmind's 5 cells in 3 columns
+ * carry the number in the file.
  */
 export function gridColumns(topic: Topic): number {
   const n = Number.parseInt(extendedStyle(topic)['grid-number-of-columns'] ?? '', 10);
-  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_COLUMNS) : Math.max(1, Math.ceil(Math.sqrt(topic.children.attached.length)));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_COLUMNS) : Math.max(1, Math.min(2, topic.children.attached.length));
+}
+
+interface Plan {
+  cells: Topic[];
+  cols: number;
+  charts: Node[];
+  colW: number[];
+  rowH: number[];
+  width: number;
+  height: number;
+  title: { width: number; height: number };
+  rootW: number;
+  padX: number;
+  padY: number;
+}
+
+/** Sizes of the grid under `topic`; its cells are one level below it (main topics under a central title, else sub-topics). */
+function plan(ctx: LayoutContext, topic: Topic, role: TopicRole, depth: number): Plan {
+  const cells = topic.children.attached;
+  const cols = gridColumns(topic);
+  const rowCount = Math.ceil(cells.length / cols);
+  const kidRole: TopicRole = role === 'central' ? 'main' : 'sub';
+  // a grid inside another structure keeps less room round its cells (XMind 27, tables.xmind: "Raster" as a branch of a map)
+  const padX = role === 'central' ? CELL_PAD_X : CELL_PAD_X / 2;
+  const padY = role === 'central' ? CELL_PAD_Y : CELL_PAD_Y / 2;
+  const charts = cells.map((c) => build(ctx, c, kidRole, depth + 1, { spec: { kind: 'logic', dir: 'right', shape: 'rounded-elbow' } }, 'right', 'child'));
+  const colW = Array.from({ length: cols }, (_, ci) => {
+    let w = 0;
+    charts.forEach((chart, i) => {
+      if (i % cols === ci) w = Math.max(w, chart.ext.l + chart.ext.r + 2 * padX);
+    });
+    return w;
+  });
+  const rowH = Array.from({ length: rowCount }, (_, ri) => {
+    let h = 0;
+    for (let ci = 0; ci < cols; ci++) {
+      const chart = charts[ri * cols + ci];
+      if (chart) h = Math.max(h, chart.ext.t + chart.ext.b + 2 * padY);
+    }
+    return h;
+  });
+  const rootW = typeof topic.extra['customWidth'] === 'number' ? topic.extra['customWidth'] : 0;
+  const m = ctx.measure(topic, role, rootW ? { textWidth: rootW } : undefined);
+  return {
+    cells,
+    cols,
+    charts,
+    colW,
+    rowH,
+    width: colW.reduce((a, b) => a + b, 0),
+    height: rowH.reduce((a, b) => a + b, 0),
+    title: { width: Math.max(rootW, m.width), height: m.height },
+    rootW,
+    padX,
+    padY,
+  };
 }
 
 export const gridEngine: LayoutEngine = {
   ids: GRID_IDS,
+  /** The title and the grid under it, so a parent structure can reserve the room (a grid as a branch of a map). */
+  size(ctx: LayoutContext, topic: Topic, role: TopicRole) {
+    const p = plan(ctx, topic, role, role === 'central' ? 0 : 1);
+    return { width: Math.max(p.width, p.title.width), height: p.title.height + p.height };
+  },
+  /** `origin` is the centre of the title for the central topic; of the whole block (title and grid) for a grid inside another structure. */
   layout(ctx: LayoutContext, topic: Topic, origin: Point): void {
-    const cells = topic.children.attached;
-    const cols = gridColumns(topic);
-    const rowCount = Math.ceil(cells.length / cols);
-    const sizes = cells.map((c) => ctx.measure(c, 'main', { textWidth: CELL_W - 24 }));
-    // a cell with sub-topics is a small logic chart; the cell keeps its own width and the chart hangs to its right
-    const charts = new Map<string, Node>();
-    for (const c of cells) {
-      // a cell without a style of its own (not made by a template) holds its topic as a box of natural size, like XMind draws it
-      const natural = Object.keys(extendedStyle(c)).length === 0;
-      if (c.children.attached.length || natural) charts.set(c.id, build(ctx, c, 'main', 1, { spec: { kind: 'logic', dir: 'right', shape: 'rounded-elbow' } }, 'right', 'child'));
-    }
-    const colW = Array.from({ length: cols }, (_, ci) => {
-      let w = CELL_W;
-      cells.forEach((c, i) => {
-        if (i % cols !== ci) return;
-        if (typeof c.extra['customWidth'] === 'number') w = Math.max(w, c.extra['customWidth']);
-        const chart = charts.get(c.id);
-        if (chart) w = Math.max(w, chart.ext.l + chart.ext.r + 2 * CELL_PAD_X);
-      });
-      return w;
-    });
-    const rowH = Array.from({ length: rowCount }, (_, ri) => {
-      let h = CELL_H;
-      for (let ci = 0; ci < cols; ci++) {
-        const chart = charts.get(cells[ri * cols + ci]?.id ?? '');
-        h = Math.max(h, (sizes[ri * cols + ci]?.height ?? 0) + 16, chart ? chart.ext.t + chart.ext.b + 2 * CELL_PAD_Y : 0);
-      }
-      return h;
-    });
-    const width = colW.reduce((a, b) => a + b, 0);
-    const height = rowH.reduce((a, b) => a + b, 0);
-
-    const rootW = typeof topic.extra['customWidth'] === 'number' ? topic.extra['customWidth'] : 0;
-    const title = ctx.measure(topic, 'central', rootW ? { textWidth: rootW } : undefined);
-    const titleW = Math.max(rootW, title.width);
-    const titleRect: Rect = { x: origin.x - titleW / 2, y: origin.y - title.height / 2, width: titleW, height: title.height };
     const placedRoot = ctx.result.topics.get(topic.id);
+    const role = placedRoot?.role ?? 'central';
+    const { cells, cols, charts, colW, rowH, width, height, title, rootW, padX, padY } = plan(ctx, topic, role, placedRoot?.depth ?? 0);
+    const titleY = role === 'central' ? origin.y - title.height / 2 : origin.y - (title.height + height) / 2;
+    const titleRect: Rect = { x: origin.x - title.width / 2, y: titleY, width: title.width, height: title.height };
     if (placedRoot) {
       placedRoot.rect = titleRect;
       if (rootW) placedRoot.textWidth = rootW;
@@ -105,44 +131,35 @@ export const gridEngine: LayoutEngine = {
     const lineWidth = Number.parseFloat(style['grid-cell-border-line-width'] ?? '');
     const lines: Rect[] = [];
     let y = top;
-    for (let ri = 0; ri < rowCount; ri++) {
+    for (let ri = 0; ri < rowH.length; ri++) {
       for (let ci = 0; ci < cols; ci++) {
-        const cell = cells[ri * cols + ci];
         const rect: Rect = { x: colX[ci] as number, y, width: colW[ci] as number, height: rowH[ri] as number };
         lines.push(rect);
-        if (!cell) continue;
-        const chart = charts.get(cell.id);
-        if (chart) {
-          // the chart's own layout places the cell; the whole chart sits at the cell's left edge, vertically centred
-          place(ctx, chart, rect.x + CELL_PAD_X + chart.ext.l, rect.y + rect.height / 2 + (chart.ext.t - chart.ext.b) / 2);
-          const placed = ctx.result.topics.get(cell.id);
-          if (placed) placed.parentId = topic.id;
-          continue;
-        }
-        const align = extendedStyle(cell)['grid-cell-content-align'];
-        ctx.result.topics.set(cell.id, {
-          topic: cell,
-          role: 'main',
-          depth: 1,
-          rect,
-          parentId: topic.id,
-          side: 'right',
-          textWidth: rect.width - 24,
-          inGrid: true,
-          ...(align === 'top-left' ? { alignStart: true, textAlign: 'left' as const } : { textAlign: 'center' as const }),
-        });
+        const cell = cells[ri * cols + ci];
+        const chart = charts[ri * cols + ci];
+        if (!cell || !chart) continue;
+        // XMind 27 (tables.xmind, "Raster mit Zellstilen"): `center` centres the box in its cell, else it sits at the top left
+        const center = extendedStyle(cell)['grid-cell-content-align'] === 'center';
+        const cw = chart.ext.l + chart.ext.r;
+        const ch = chart.ext.t + chart.ext.b;
+        const cx = center ? rect.x + (rect.width - cw) / 2 : rect.x + padX;
+        const cy = center ? rect.y + (rect.height - ch) / 2 : rect.y + padY;
+        place(ctx, chart, cx + chart.ext.l, cy + chart.ext.t);
+        const placed = ctx.result.topics.get(cell.id);
+        if (placed) placed.parentId = topic.id;
       }
       y += rowH[ri] as number;
     }
-    ctx.result.grid = {
+    ctx.result.grids.push({
       kind: 'grid',
-      rect: { x: Math.min(left, titleRect.x), y: titleRect.y, width: Math.max(left + width, titleRect.x + titleW) - Math.min(left, titleRect.x), height: title.height + height },
+      owner: topic.id,
+      rect: { x: Math.min(left, titleRect.x), y: titleRect.y, width: Math.max(left + width, titleRect.x + title.width) - Math.min(left, titleRect.x), height: title.height + height },
       title: titleRect,
       lines,
       columns: [],
       rows: [],
       ...(Number.isFinite(lineWidth) && lineWidth > 0 ? { lineWidth } : {}),
       ...(style['grid-cell-border-line-pattern'] ? { linePattern: style['grid-cell-border-line-pattern'] } : {}),
-    };
+    });
   },
 };
