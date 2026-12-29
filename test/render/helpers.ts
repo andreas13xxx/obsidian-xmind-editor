@@ -19,7 +19,7 @@ export function place(map: Map<string, PlacedTopic>, topic: Topic, role: TopicRo
 }
 
 export function emptyLayout(): LayoutResult {
-  return { topics: new Map(), connectors: [], boundaries: [], summaries: [], bounds: { x: -100, y: -100, width: 600, height: 400 } };
+  return { topics: new Map(), connectors: [], boundaries: [], summaries: [], grids: [], bounds: { x: -100, y: -100, width: 600, height: 400 } };
 }
 
 export { createTopic };

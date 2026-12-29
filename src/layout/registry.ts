@@ -65,6 +65,7 @@ export function newContext(options: LayoutOptions): InternalContext {
     connectors: [],
     boundaries: [],
     summaries: [],
+    grids: [],
     bounds: { x: 0, y: 0, width: 0, height: 0 },
   };
   return {

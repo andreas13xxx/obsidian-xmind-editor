@@ -10,7 +10,7 @@ const key = (k: string, mods: Record<string, boolean | string> = {}) => ({ key: 
 function setup(wb: Workbook = makeWorkbook(), extra: Partial<ControllerCallbacks> = {}) {
   const stack = createCommandStack(wb);
   const cb = {
-    getLayout: vi.fn(() => ({ topics: new Map(), connectors: [], boundaries: [], summaries: [], bounds: { x: 0, y: 0, width: 0, height: 0 } })),
+    getLayout: vi.fn(() => ({ topics: new Map(), connectors: [], boundaries: [], summaries: [], grids: [], bounds: { x: 0, y: 0, width: 0, height: 0 } })),
     requestRender: vi.fn(),
     startInlineEdit: vi.fn(),
     openNoteEditor: vi.fn(),

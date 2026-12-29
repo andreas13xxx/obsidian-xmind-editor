@@ -174,7 +174,7 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
     floatIndex += 1;
     // a floating topic without text (a circle round a name, a sticker) is drawn on purpose over other topics: leave it where it is
     // a floating topic on a grid (label, bar) belongs on its cells
-    const mark = (f.title.trim() === '' && !f.children.attached.length) || (!!pos && ctx.result.grid?.kind === 'grid');
+    const mark = (f.title.trim() === '' && !f.children.attached.length) || (!!pos && ctx.result.grids.some((g) => g.kind === 'grid'));
     const y = pos && !mark ? clearOfTopics([...ctx.result.topics.values()].filter((t) => t.role !== 'floating'), at.x, at.y, fn.ext, options.vGap) : at.y;
     place(ctx, fn, at.x, y, node);
   }
@@ -184,7 +184,7 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
   for (const s of r.summaries) {
     for (const p of s.bracket) rects.push({ x: p.x, y: p.y, width: 0, height: 0 });
   }
-  if (r.grid) rects.push(r.grid.rect);
+  for (const g of r.grids) rects.push(g.rect);
   const legend = legendOf(sheet);
   const rootRect = r.topics.get(root.id)?.rect;
   if (legend && rootRect) {

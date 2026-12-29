@@ -158,8 +158,9 @@ export const brainstormEngine: LayoutEngine = {
       }
       y += rowHs[ri] as number;
     }
-    ctx.result.grid = {
+    ctx.result.grids.push({
       kind: 'grid',
+      owner: topic.id,
       look: 'brainstorm',
       lineWidth: 1,
       rect: { x: left, y: top, width, height },
@@ -167,6 +168,6 @@ export const brainstormEngine: LayoutEngine = {
       lines,
       columns: [],
       rows: [],
-    };
+    });
   },
 };
