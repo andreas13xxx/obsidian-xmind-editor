@@ -2,7 +2,9 @@ import { setIcon } from 'obsidian';
 import { t } from '../i18n';
 import type { StringKey } from '../i18n';
 import type { StylePatch } from './style-menu';
-import { openPopover, reposition } from './dom';
+import { makeDraggable, openPopover, reposition } from './dom';
+import { arrowGlyph, FILL_GLYPHS, OBJECT_GLYPHS, PATTERN_GLYPHS, SHAPE_GLYPHS } from './sidebar-glyphs';
+import type { Glyph } from './sidebar-glyphs';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -115,8 +117,8 @@ export const BRANCH_FORMS: ReadonlyArray<{ value: string; label: StringKey }> = 
   { value: 'curve', label: 'sidebar.line.curve' },
 ];
 
-/** Small drawing of a branch form: a parent stub and two children. `paths` are the two SVG path strings. */
-function branchIcon(parent: HTMLElement, paths: readonly string[]): SVGElement {
+/** Small drawing (viewBox 40x26). Strings are outlines, objects can be filled or dashed; `flip` mirrors it left to right. */
+function glyphIcon(parent: HTMLElement, glyph: Glyph, flip = false): SVGElement {
   const svg = activeDocument.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 40 26');
   svg.setAttribute('width', '40');
@@ -125,14 +127,33 @@ function branchIcon(parent: HTMLElement, paths: readonly string[]): SVGElement {
   svg.setAttribute('stroke', 'currentColor');
   svg.setAttribute('stroke-width', '1.6');
   svg.setAttribute('stroke-linecap', 'round');
-  for (const d of paths) {
+  svg.setAttribute('stroke-linejoin', 'round');
+  const g = activeDocument.createElementNS(SVG_NS, 'g');
+  if (flip) g.setAttribute('transform', 'translate(40 0) scale(-1 1)');
+  for (const part of glyph) {
+    const o = typeof part === 'string' ? { d: part } : part;
     const p = activeDocument.createElementNS(SVG_NS, 'path');
-    p.setAttribute('d', d);
-    svg.appendChild(p);
+    p.setAttribute('d', o.d);
+    if ('fill' in o && o.fill) p.setAttribute('fill', 'currentColor');
+    if ('dash' in o && o.dash) p.setAttribute('stroke-dasharray', o.dash);
+    if ('width' in o && o.width) p.setAttribute('stroke-width', String(o.width));
+    g.appendChild(p);
   }
+  svg.appendChild(g);
   parent.appendChild(svg);
   return svg;
 }
+
+/** One entry of a picker: the drawing and the name (shown as tooltip). */
+interface PickOption {
+  value: string;
+  label: StringKey;
+  glyph: Glyph;
+  flip?: boolean;
+}
+
+const pickOptions = (values: ReadonlyArray<{ value: string; label: StringKey }>, glyphs: Record<string, Glyph>, flip = false): PickOption[] =>
+  values.map((v) => ({ ...v, glyph: glyphs[v.value] ?? [], flip }));
 
 /** Fonts offered next to the one from the file. */
 const COMMON_FONTS = ['NeverMind', 'sans-serif', 'serif', 'monospace'];
@@ -205,6 +226,7 @@ const collapsedSections = new Set<StringKey>();
 export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, structures: ReadonlyArray<{ id: string; label: string }>, h: SidebarHandlers, branchPaths: (form: string) => string[], x2: SidebarExtras): void {
   host.empty();
   const head = host.createDiv({ cls: 'mw-sidebar-head' });
+  makeDraggable(host, head);
   head.createSpan({ text: t('sidebar.title'), cls: 'mw-sidebar-title' });
   const closeBtn = head.createEl('button', { cls: 'clickable-icon', attr: { type: 'button', 'aria-label': t('sidebar.toggle'), title: t('sidebar.toggle') } });
   setIcon(closeBtn, 'x');
@@ -260,6 +282,30 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
     select.addEventListener('change', () => applyFn({ [prop]: valueFor(select.value) }));
   };
 
+  /** A row with a button showing the current drawing; it opens a grid of drawings to choose from. */
+  const pickRow = (parent: HTMLElement, label: StringKey, options: ReadonlyArray<PickOption>, value: string, onPick: (value: string) => void): void => {
+    const cols = options.length > 8 ? 4 : 2;
+    const current = options.find((o) => o.value.toLowerCase() === value.toLowerCase()) ?? options[0]!;
+    const pick = row(parent, label).createEl('button', { cls: 'mw-branch-pick', attr: { type: 'button', 'aria-haspopup': 'true', title: t(current.label) } });
+    glyphIcon(pick, current.glyph, current.flip);
+    setIcon(pick.createSpan({ cls: 'mw-branch-chevron' }), 'chevron-down');
+    pick.addEventListener('click', () => {
+      const { el, close } = openPopover(pick, `mw-branch-menu${cols > 2 ? ' mw-pick-wide' : ''}`);
+      for (const o of options) {
+        const b = el.createEl('button', { cls: 'mw-branch-option', attr: { type: 'button', 'aria-label': t(o.label), title: t(o.label), 'aria-pressed': String(o === current) } });
+        b.toggleClass('is-active', o === current);
+        glyphIcon(b, o.glyph, o.flip);
+        b.addEventListener('click', () => {
+          onPick(o.value);
+          close();
+        });
+      }
+      reposition(el, pick);
+    });
+  };
+  const pickChoice = (parent: HTMLElement, label: StringKey, options: ReadonlyArray<PickOption>, value: string, prop: string, valueFor: (v: string) => string | null = (v) => v): void =>
+    pickRow(parent, label, options, value, (v) => applyFn({ [prop]: valueFor(v) }));
+
   const themeSection = (): void => {
     const th = section('sidebar.theme');
     const sel = row(th, 'sidebar.theme').createEl('select');
@@ -272,16 +318,13 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
     applyFn = (patch: StylePatch): void => x2.applyObject(patch);
     const sec = section(o.kind === 'boundary' ? 'sidebar.boundary' : o.kind === 'summary' ? 'sidebar.summary' : 'sidebar.relationship');
     const shapes = OBJECT_SHAPES[o.kind];
-    const ss = row(sec, 'style.shape').createEl('select');
-    for (const sh of shapes) ss.createEl('option', { text: t(sh.label), attr: { value: sh.value } });
-    ss.value = shapes.some((sh) => sh.value === o.shape) ? o.shape : (shapes[0] as { value: string }).value;
-    ss.addEventListener('change', () => {
-      const sh = shapes.find((x) => x.value === ss.value);
+    pickRow(sec, 'style.shape', pickOptions(shapes, OBJECT_GLYPHS), o.shape, (v) => {
+      const sh = shapes.find((x) => x.value === v);
       if (sh) applyFn({ 'shape-class': `${sh.prefix}${sh.value}` });
     });
     color(row(sec, 'style.lineColor'), o.lineColor, 'line-color', true);
     number(row(sec, 'sidebar.lineWidth'), o.lineWidthPt, 'line-width', 0.5, 20, 0.5);
-    choice(sec, 'sidebar.linePattern', LINE_PATTERNS, o.linePattern, 'line-pattern');
+    pickChoice(sec, 'sidebar.linePattern', pickOptions(LINE_PATTERNS, PATTERN_GLYPHS), o.linePattern, 'line-pattern');
     if (o.kind === 'boundary') {
       color(row(sec, 'style.fillColor'), o.fill, 'svg:fill', true);
       const opIn = row(sec, 'sidebar.opacity').createEl('input', { attr: { type: 'number', min: '0', max: '100', step: '5', value: String(o.opacityPct) } });
@@ -359,11 +402,8 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
 
   // ---- shape and fill
   const shape = section('sidebar.shapeFill');
-  const sel = row(shape, 'style.shape').createEl('select');
-  for (const s of SHAPES) sel.createEl('option', { text: t(s.label), attr: { value: s.value } });
-  sel.value = m.shape;
-  sel.addEventListener('change', () => applyFn({ 'shape-class': `org.xmind.topicShape.${sel.value}` }));
-  choice(shape, 'sidebar.fillPattern', FILL_PATTERNS, m.fillPattern, 'fill-pattern');
+  pickChoice(shape, 'style.shape', pickOptions(SHAPES, SHAPE_GLYPHS), m.shape, 'shape-class', (v) => `org.xmind.topicShape.${v}`);
+  pickChoice(shape, 'sidebar.fillPattern', pickOptions(FILL_PATTERNS, FILL_GLYPHS), m.fillPattern, 'fill-pattern');
   const fillRow = row(shape, 'style.fillColor');
   color(fillRow, m.fill ?? '#ffffff', 'svg:fill', true);
   const noFill = fillRow.createEl('button', { text: t('sidebar.noFill'), attr: { type: 'button', 'aria-pressed': String(m.fill === null) } });
@@ -371,7 +411,7 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   noFill.addEventListener('click', () => applyFn({ 'fill-pattern': m.fill === null ? null : 'none' }));
   color(row(shape, 'sidebar.border'), m.borderColor ?? '#000000', 'border-line-color', true);
   number(row(shape, 'sidebar.borderWidth'), m.borderWidthPt, 'border-line-width', 0, 20, 0.5);
-  choice(shape, 'sidebar.borderPattern', LINE_PATTERNS, m.borderPattern, 'border-line-pattern');
+  pickChoice(shape, 'sidebar.borderPattern', pickOptions(LINE_PATTERNS, PATTERN_GLYPHS), m.borderPattern, 'border-line-pattern');
 
   const wRow = row(shape, 'sidebar.width');
   const wIn = wRow.createEl('input', { attr: { type: 'number', min: '20', max: '2000', step: '10', value: m.width === undefined ? '' : String(m.width), placeholder: t('sidebar.widthAuto') } });
@@ -395,30 +435,15 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   const line = section('sidebar.branch');
   color(row(line, 'style.lineColor'), m.lineColor, 'line-color', true);
   number(row(line, 'sidebar.lineWidth'), m.lineWidthPt, 'line-width', 0.5, 20, 0.5);
-  choice(line, 'sidebar.linePattern', LINE_PATTERNS, m.linePattern, 'line-pattern');
-  choice(line, 'sidebar.arrowBegin', ARROWS, m.arrowBegin, 'arrow-begin-class', (v) => `org.xmind.arrowShape.${v}`);
-  choice(line, 'sidebar.arrowEnd', ARROWS, m.arrowEnd, 'arrow-end-class', (v) => `org.xmind.arrowShape.${v}`);
+  pickChoice(line, 'sidebar.linePattern', pickOptions(LINE_PATTERNS, PATTERN_GLYPHS), m.linePattern, 'line-pattern');
+  const arrowGlyphs: Record<string, Glyph> = Object.fromEntries(ARROWS.map((a) => [a.value, arrowGlyph(a.value)]));
+  pickChoice(line, 'sidebar.arrowBegin', pickOptions(ARROWS, arrowGlyphs, true), m.arrowBegin, 'arrow-begin-class', (v) => `org.xmind.arrowShape.${v}`);
+  pickChoice(line, 'sidebar.arrowEnd', pickOptions(ARROWS, arrowGlyphs), m.arrowEnd, 'arrow-end-class', (v) => `org.xmind.arrowShape.${v}`);
   const tp = row(line, 'sidebar.tapered').createEl('input', { attr: { type: 'checkbox' } });
   tp.checked = m.tapered;
   tp.addEventListener('change', () => applyFn({ 'line-tapered': tp.checked ? 'tapered' : 'none' }));
-  const current = BRANCH_FORMS.find((c) => c.value.toLowerCase() === m.lineClass.toLowerCase()) ?? BRANCH_FORMS[6]!;
-  const pick = row(line, 'sidebar.lineStyle').createEl('button', { cls: 'mw-branch-pick', attr: { type: 'button', 'aria-haspopup': 'true', title: t(current.label) } });
-  branchIcon(pick, branchPaths(current.value));
-  const chev = pick.createSpan({ cls: 'mw-branch-chevron' });
-  setIcon(chev, 'chevron-down');
-  pick.addEventListener('click', () => {
-    const { el, close } = openPopover(pick, 'mw-branch-menu');
-    for (const f of BRANCH_FORMS) {
-      const b = el.createEl('button', { cls: 'mw-branch-option', attr: { type: 'button', 'aria-label': t(f.label), title: t(f.label), 'aria-pressed': String(f === current) } });
-      b.toggleClass('is-active', f === current);
-      branchIcon(b, branchPaths(f.value));
-      b.addEventListener('click', () => {
-        applyFn({ 'line-class': `org.xmind.branchConnection.${f.value}` });
-        close();
-      });
-    }
-    reposition(el, pick);
-  });
+  const branchGlyphs: Record<string, Glyph> = Object.fromEntries(BRANCH_FORMS.map((f) => [f.value, branchPaths(f.value)]));
+  pickRow(line, 'sidebar.lineStyle', pickOptions(BRANCH_FORMS, branchGlyphs), BRANCH_FORMS.find((c) => c.value.toLowerCase() === m.lineClass.toLowerCase())?.value ?? 'curve', (v) => applyFn({ 'line-class': `org.xmind.branchConnection.${v}` }));
 
   // ---- structure
   const st = section('sidebar.structure');

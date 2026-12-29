@@ -1,5 +1,6 @@
 import { FileView, Menu, Notice, TFile, normalizePath, setIcon } from 'obsidian';
 import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
+import { makeDraggable } from '../features/dom';
 import { openBrainstormUi } from '../features/brainstorm-ui';
 import type { BrainstormUiHandle } from '../features/brainstorm-ui';
 import { ConflictModal } from '../features/conflict-modal';
@@ -225,6 +226,10 @@ export class MindMapView extends FileView {
     stage.toggleClass('mw-dots', dotGrid);
     this.toolbar = this.buildToolbar(stage);
     this.buildStatusBar(stage);
+    for (const sel of ['.mw-toolbar', '.mw-statusbar']) {
+      const bar = stage.querySelector<HTMLElement>(sel);
+      if (bar) makeDraggable(bar, bar);
+    }
     const canvas = stage.createDiv({ cls: 'mw-canvas' });
     canvas.tabIndex = 0;
     this.canvas = canvas;
@@ -237,6 +242,7 @@ export class MindMapView extends FileView {
     this.outlineEl = stage.createDiv({ cls: 'mw-outline' });
     this.outlineEl.hide();
     this.tabsEl = stage.createDiv({ cls: 'mw-sheet-tabs' });
+    makeDraggable(this.tabsEl, this.tabsEl);
     this.sidebarEl = el.createDiv({ cls: 'mw-sidebar', attr: { 'aria-label': t('sidebar.title') } });
     this.setSidebar(sidebarOpen);
 
