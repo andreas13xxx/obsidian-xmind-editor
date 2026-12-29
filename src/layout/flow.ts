@@ -1072,7 +1072,8 @@ function placeNode(ctx: LayoutContext, node: Node, cx: number, cy: number, paren
       res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx + stub.x, y: cy + stub.y }, { x: toward, y: kr.y + kr.height / 2 }], shape: 'straight', fixed: true });
       continue;
     }
-    const kr = rectOf(k, cx + k.rx, cy + k.ry);
+    // a table or grid as a branch: the line goes to its title, not to the edge of the whole block (XMind 27, tables.xmind)
+    const kr = (k.external && res.topics.get(k.topic.id)?.rect) || rectOf(k, cx + k.rx, cy + k.ry);
     const link = linkPoints(node, rect, k, kr, hGap);
     res.connectors.push({
       fromId: node.topic.id,

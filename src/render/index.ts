@@ -1,6 +1,6 @@
 import { SPREADSHEET_ID, spreadsheetColumns } from '../layout/spreadsheet';
 import { extendedStyle } from '../layout/grid';
-import type { ConnectorShape, LayoutResult, MeasureFn, MeasureOpts, PlacedTopic, Rect, Size, TopicRole } from '../layout/types';
+import type { ConnectorShape, LayoutResult, MeasureFn, MeasureOpts, PlacedGrid, PlacedTopic, Rect, Size, TopicRole } from '../layout/types';
 import type { Point, Sheet, StyleProps, Topic, Workbook } from '../model/types';
 import { hasSkeleton, hasTopicTheme } from '../model/types';
 import { type TextWidthFn, DEFAULT_IMAGE, ICON, imageFit, layoutContent } from './content';
@@ -525,6 +525,8 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
     } else {
       // a corner point level with the old end moves down with it, so the last leg stays flat (tree charts)
       const before = points.slice(0, -1).map((p, i, all) => (i === all.length - 1 && i > 0 && Math.abs(p.y - last.y) < 0.5 ? { ...p, y: endY } : p));
+      // a curve from an underlined parent leaves from the end of its underline (themes.xmind: Unter 2 -> Enkel is level)
+      if (first !== points[0] && shape === 'curve' && before.length === 1) before[0] = first;
       points = [...before, { x: last.x, y: endY }];
     }
   }
@@ -966,15 +968,19 @@ function drawRelationship(ctx: DrawCtx, rel: Sheet['relationships'][number]): SV
   const d = { x: c2.x - c1.x, y: c2.y - c1.y };
   const len = Math.hypot(d.x, d.y) || 1;
   // XMind 27 bows a relationship without control points to the left of its direction (upwards for a line to the
-  // right), its control points straight off each end by 0.75 of the distance (Beziehungen-Test.xmind)
+  // right): each control point lies 0.4 of the distance from its end, turned 30 degrees off the straight line
+  // (themes.xmind: a shallow arc under the central topic, not a wide loop)
+  const u = { x: d.x / len, y: d.y / len };
+  const bowCos = Math.cos(Math.PI / 6) * len * 0.4;
+  const bowSin = Math.sin(Math.PI / 6) * len * 0.4;
   const n = { x: d.y / len, y: -d.x / len };
   const off0 = controlOffset(rel.controlPoints?.['0']);
   const off1 = controlOffset(rel.controlPoints?.['1']);
   const shapeClass = (props['shape-class'] ?? '').toLowerCase();
   const straight = shapeClass.includes('straight');
   const square = /angled|zigzag/.test(shapeClass);
-  const cp0 = off0 ? { x: c1.x + off0.x, y: c1.y + off0.y } : straight ? c1 : { x: c1.x + n.x * len * 0.75, y: c1.y + n.y * len * 0.75 };
-  const cp1 = off1 ? { x: c2.x + off1.x, y: c2.y + off1.y } : straight ? c2 : { x: c2.x + n.x * len * 0.75, y: c2.y + n.y * len * 0.75 };
+  const cp0 = off0 ? { x: c1.x + off0.x, y: c1.y + off0.y } : straight ? c1 : { x: c1.x + u.x * bowCos + n.x * bowSin, y: c1.y + u.y * bowCos + n.y * bowSin };
+  const cp1 = off1 ? { x: c2.x + off1.x, y: c2.y + off1.y } : straight ? c2 : { x: c2.x - u.x * bowCos + n.x * bowSin, y: c2.y - u.y * bowCos + n.y * bowSin };
   const ends = square ? squareRoute(rel, c1, c2) ?? defaultSquareRoute(a.rect, b.rect) : undefined;
   const start = ends?.[0] ?? rectEdgePoint(a.rect, straight ? c2 : cp0, 2);
   const end = ends?.[ends.length - 1] ?? rectEdgePoint(b.rect, straight ? c1 : cp1, 2);
@@ -1072,29 +1078,27 @@ function drawLegend(ctx: DrawCtx): SVGGElement | undefined {
   return g;
 }
 
-/** Header row and grid lines of a spreadsheet structure, in the colour of the central topic. */
-function drawGrid(ctx: DrawCtx): SVGGElement | undefined {
+/** Header row and grid lines of one table or grid, in the colours of the topic that owns it (its title). */
+function drawGrid(ctx: DrawCtx, grid: PlacedGrid): SVGGElement {
   const { doc, env, layout } = ctx;
-  const grid = layout.grid;
-  if (!grid) return undefined;
   const root = ctx.sheet.rootTopic;
-  const style = resolveStyle(env, root, 'central');
-  // header cells take the title's fill (white without one); lines take the central topic's line colour
+  const owner = env.index.topics.get(grid.owner) ?? root;
+  const isRoot = owner.id === root.id;
+  const style = resolveStyle(env, owner, isRoot ? 'central' : (layout.topics.get(owner.id)?.role ?? 'main'));
+  // header cells take the title's fill (white without one); a column name is set like a row head
   const head = style.fill ?? mapBackground(env);
+  const firstRow = grid.rows[0] && env.index.topics.get(grid.rows[0].topicId);
+  const headFont = firstRow ? resolveStyle(env, firstRow, layout.topics.get(firstRow.id)?.role ?? 'main').fontSize : 14;
   // a grid without a theme is outlined in the colour of its title (XMind 27 screenshot: indigo)
-  const base = grid.kind === 'tree-table' ? style.borderColor ?? style.lineColor : grid.kind === 'grid' && !hasTopicTheme(env.theme) && style.fill ? style.fill : style.lineColor;
+  const own = grid.kind === 'tree-table' ? style.borderColor ?? style.lineColor : grid.kind === 'grid' && !hasTopicTheme(env.theme) && style.fill ? style.fill : style.lineColor;
+  // with a theme, a table inside another structure (a column of an org chart) is outlined in the colour of its own
+  // branch; without one XMind 27 keeps black lines (tables.xmind: "Zeitplan" and "Liste" as branches of a map)
+  const base = !isRoot && hasTopicTheme(env.theme) && style.fill ? style.fill : own;
+  // a table inside another structure takes the hand-drawn look of its title
+  const hand = !isRoot && style.handDrawn;
   const g = el(doc, 'g', { class: 'mw-layer mw-grid' });
-  // a table that sits inside another structure (a column of an org chart) is outlined in the colour of its own branch
-  const lineColour = (owner: string | undefined): string => {
-    const t = owner && owner !== root.id ? env.index.topics.get(owner) : undefined;
-    return (t && resolveStyle(env, t, 'main').fill) || base;
-  };
-  const handOf = (owner: string | undefined): boolean => {
-    const t = owner && owner !== root.id ? env.index.topics.get(owner) : undefined;
-    return !!t && resolveStyle(env, t, 'main').handDrawn;
-  };
-  const cell = (r: Rect, fill: string | null, text?: string, stroke: string = base, hand = false): void => {
-    const rect = hand
+  const cell = (r: Rect, fill: string | null, text?: string, stroke: string = base, drawnByHand = hand): void => {
+    const rect = drawnByHand
       ? el(doc, 'path', { d: handDrawnRect(r), 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
       : el(doc, 'rect', { x: r.x, y: r.y, width: r.width, height: r.height, 'stroke-width': grid.lineWidth ?? 2 });
     paint(rect, 'fill', fill ?? 'none');
@@ -1103,21 +1107,19 @@ function drawGrid(ctx: DrawCtx): SVGGElement | undefined {
     if (dash.dasharray) rect.setAttribute('stroke-dasharray', dash.dasharray);
     g.appendChild(rect);
     if (text === undefined) return;
-    const t = el(doc, 'text', { x: r.x + r.width / 2, y: r.y + r.height / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 14, 'font-weight': 400, 'font-family': style.fontFamily });
+    const t = el(doc, 'text', { x: r.x + r.width / 2, y: r.y + r.height / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': headFont, 'font-weight': 400, 'font-family': style.fontFamily });
     paint(t, 'fill', contrastOn(head) ?? '#ffffff');
     t.textContent = text;
     g.appendChild(t);
   };
   // a grid's title has no outline of its own
-  if (grid.kind !== 'grid') cell(grid.title, null, undefined, lineColour(grid.titleOwner), handOf(grid.titleOwner));
-  (grid.moreTitles ?? []).forEach((t, i) => cell(t, null, undefined, lineColour(grid.moreTitleOwners?.[i]), handOf(grid.moreTitleOwners?.[i])));
+  if (grid.kind !== 'grid') cell(grid.title, null);
   // a header in the colour of its lines would melt into the title bar: XMind's default lines are black
   const headLine = base.toLowerCase() === head.toLowerCase() ? '#000000' : base;
-  if (grid.corner) cell(grid.corner, head, undefined, headLine);
-  // tree table: the grid lines are grey like the title's border, not the central topic's line colour
-  if (grid.look === 'brainstorm') for (const r of grid.lines ?? []) cell(r, '#f2f2f2', undefined, '#e2e2e2');
-  else if (grid.lines) grid.lines.forEach((r, i) => cell(r, null, undefined, lineColour(grid.lineOwners?.[i]), handOf(grid.lineOwners?.[i])));
-  for (const c of grid.columns) cell(c.rect, head, c.title, headLine);
+  if (grid.corner) cell(grid.corner, head, undefined, headLine, false);
+  if (grid.look === 'brainstorm') for (const r of grid.lines ?? []) cell(r, '#f2f2f2', undefined, '#e2e2e2', false);
+  else for (const r of grid.lines ?? []) cell(r, null);
+  for (const c of grid.columns) cell(c.rect, head, c.title, headLine, false);
   for (const r of grid.rows) cell(r.rect, null);
   return g;
 }
@@ -1147,16 +1149,18 @@ function drawSheet(ctx: DrawCtx, svg: SVGSVGElement): void {
   };
   // floating topics (stickers) lie over the lines of a tree table, not under them
   const floaters = el(doc, 'g', { class: 'mw-layer mw-floaters' });
-  const gridLayer = drawGrid(ctx);
   // a spreadsheet's grid sits under its topics; the lines of a tree table and a grid are drawn over the cell fills
-  const gridOnTop = layout.grid?.kind === 'tree-table' || (layout.grid?.kind === 'grid' && layout.grid.look !== 'brainstorm');
-  if (gridLayer && !gridOnTop) root.appendChild(gridLayer);
+  const onTop = (grid: PlacedGrid): boolean => grid.kind === 'tree-table' || (grid.kind === 'grid' && grid.look !== 'brainstorm');
+  const gridOnTop = layout.grids.some(onTop);
+  for (const grid of layout.grids) if (!onTop(grid)) root.appendChild(drawGrid(ctx, grid));
   root.append(layers.boundaries, layers.connectors, layers.summaries, layers.topics, layers.relationships);
-  if (gridLayer && gridOnTop) {
+  for (const grid of layout.grids) {
+    if (!onTop(grid)) continue;
+    const gridLayer = drawGrid(ctx, grid);
     gridLayer.setAttribute('pointer-events', 'none');
     root.appendChild(gridLayer);
-    root.appendChild(floaters);
   }
+  if (gridOnTop) root.appendChild(floaters);
   for (const b of layout.boundaries) layers.boundaries.appendChild(drawBoundary(ctx, b));
   for (const c of layout.connectors) {
     const e = drawConnector(ctx, c);

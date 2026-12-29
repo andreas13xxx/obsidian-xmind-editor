@@ -40,7 +40,7 @@ describe('tree table (title on top)', () => {
     const g = (id: string) => r.topics.get(id)!.rect;
     expect(g('r1').width).toBe(100);
     expect(g('r1b').width).toBe(200);
-    const table = r.grid!.rect;
+    const table = r.grids[0]!.rect;
     expect(g('r2').x + g('r2').width).toBeCloseTo(table.x + table.width, 5);
     expect(g('y').x + g('y').width).toBeCloseTo(table.x + table.width, 5);
   });
@@ -48,8 +48,8 @@ describe('tree table (title on top)', () => {
   it('title bar spans the table, rows do not overlap, and the grid is marked as a tree table', () => {
     const r = layoutSheet(sheetOf(root()), options);
     const t = r.topics.get('title')!.rect;
-    expect(t.width).toBeCloseTo(r.grid!.rect.width, 5);
-    expect(r.grid!.kind).toBe('tree-table');
+    expect(t.width).toBeCloseTo(r.grids[0]!.rect.width, 5);
+    expect(r.grids[0]!.kind).toBe('tree-table');
     expect(overlappingPairs(r)).toEqual([]);
     expect(r.connectors).toHaveLength(0);
   });
@@ -185,9 +185,9 @@ describe('tree tables inside another structure', () => {
   it('keeps the grid lines of every table, not only the last one', () => {
     const table = (name: string) => T(name, [T(`${name}-a`, [T(`${name}-a1`)]), T(`${name}-b`)], { structureClass: TABLE });
     const r = layoutSheet(sheetOf(T('plan', [table('mo'), table('di'), table('mi')], { structureClass: 'org.xmind.ui.org-chart.down' })), options);
-    expect(r.grid?.moreTitles).toHaveLength(2);
+    expect(r.grids.map((g) => g.owner)).toEqual(['mo', 'di', 'mi']);
     // every table has 3 cells (a, a1, b)
-    expect(r.grid?.lines).toHaveLength(9);
+    expect(r.grids.map((g) => g.lines?.length)).toEqual([3, 3, 3]);
     expect(overlappingPairs(r)).toEqual([]);
   });
 });

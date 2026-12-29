@@ -1,5 +1,7 @@
+import { createTopic } from '../model/types';
 import type { Point, Topic } from '../model/types';
-import type { LayoutContext, LayoutEngine, Rect, TopicRole } from './types';
+import type { LayoutContext, LayoutEngine, PlacedGrid, Rect, TopicRole } from './types';
+import type { InternalContext } from './registry';
 import { build, place } from './flow';
 import type { Node } from './flow';
 
@@ -7,7 +9,7 @@ import type { Node } from './flow';
  * Spreadsheet structure (org.xmind.ui.spreadsheet), read from "Stimmungsverfolger einer Woche.xmind":
  * the central topic is the title bar, its main topics are the rows, and the columns are named in the
  * `org.xmind.ui.spreadsheet` extension of the central topic. A subtopic of a row sits in the column whose name
- * is among its labels. The header row and the grid lines are drawn from `LayoutResult.grid`.
+ * is among its labels. The header row and the grid lines are drawn from its entry in `LayoutResult.grids`.
  *
  * shortcut: only a spreadsheet as the central topic's structure is handled (one grid per sheet, depths 1 and 2).
  * Sub-topics of a cell hang to its right like a logic chart (XMind 27, Strukturen-Test.xmind) and widen the column
@@ -16,20 +18,22 @@ import type { Node } from './flow';
 export const SPREADSHEET_ID = 'org.xmind.ui.spreadsheet';
 
 /**
- * Sizes measured on the thumbnail of "Stimmungsverfolger einer Woche.xmind" (XMind 27): every column is 260px wide
- * and the row heads 250px; cell titles wrap inside their column. The title bar is at least 70px high, the header
- * row 45px. A row is as high as its head or its tallest cell stack.
+ * Sizes from XMind 27: tables.xmind ("Wochenplan") shows that a column is as wide as its header or its widest cell,
+ * whichever needs more, and the row heads as wide as the widest head; cell titles wrap at CELL_TEXT_W. With
+ * "align by level" every column is as wide as the widest ("Stimmungsverfolger einer Woche.xmind": seven columns of
+ * 260px). The title bar is at least 70px high, the header row at least 45px. A row is as high as its head or its tallest
+ * cell stack.
  */
 const MIN_TITLE_H = 70;
-const HEADER_H = 45;
-const ROW_HEAD_W = 250;
-const COL_W = 260;
+const MIN_HEADER_H = 45;
 const CELL_PAD = 8;
 const CELL_GAP = 6;
-/** Room the topic's own padding takes from the wrap width (sub and main paddings of the renderer, both sides). */
-const CELL_TEXT_W = COL_W - CELL_PAD * 2 - 20;
-// our fallback font is wider than XMind's own handwriting font, so the head text may use nearly the whole cell
-const HEAD_TEXT_W = ROW_HEAD_W - 8;
+/** Room left and right of a column name and of a row head's box. */
+const HEAD_PAD = 12;
+/** Widest wrapped cell text (Stimmungsverfolger: long cell texts wrap at about 224px). */
+const CELL_TEXT_W = 224;
+/** Widest wrapped row head text (Stimmungsverfolger: "Ein bisschen niedergeschlagen..." wraps inside a 250px head). */
+const HEAD_TEXT_W = 242;
 const ROW_PAD = 16;
 
 /**
@@ -67,49 +71,68 @@ interface Plan {
   rows: Topic[];
   columns: string[];
   hasCols: boolean;
+  rowRole: TopicRole;
   cellSize: Map<string, { w: number; h: number; node?: Node; reach: number; underline?: boolean }>;
-  heads: Array<{ width: number; height: number }>;
   headW: number;
   colW: number[];
   rowH: number[];
   width: number;
   height: number;
   TITLE_H: number;
+  HEADER_H: number;
 }
 
-function plan(ctx: LayoutContext, topic: Topic, role: TopicRole): Plan {
+function plan(ctx: LayoutContext, topic: Topic, role: TopicRole, depth: number): Plan {
     const rows = topic.children.attached;
     const names = spreadsheetColumns(topic);
     // cells without named columns still need a column to sit in
     const columns = names.length || !rows.some((r) => r.children.attached.length) ? names : [''];
     const hasCols = columns.length > 0;
+    // rows are one level below the title, cells two (main topics and sub-topics under a central title)
+    const rowRole: TopicRole = role === 'central' ? 'main' : 'sub';
+    // a table inside another structure is as compact as its texts (XMind 27, tables.xmind: "Liste" as a branch of a map)
+    const inner = role !== 'central';
+    const headPad = inner ? CELL_PAD : HEAD_PAD;
+    const rowPad = inner ? CELL_PAD : ROW_PAD;
 
     const cellSize = new Map<string, { w: number; h: number; node?: Node; reach: number; underline?: boolean }>();
     for (const row of rows) {
       for (const cell of row.children.attached) {
         if (cell.children.attached.length) {
           // a cell with sub-topics is a small logic chart; the cell keeps its own width and the chart hangs to its right
-          const node = build(ctx, cell, 'sub', 2, { spec: { kind: 'logic', dir: 'right', shape: 'rounded-elbow' } }, 'right', 'child');
+          const node = build(ctx, cell, 'sub', depth + 2, { spec: { kind: 'logic', dir: 'right', shape: 'rounded-elbow' } }, 'right', 'child');
           cellSize.set(cell.id, { w: node.w, h: node.ext.t + node.ext.b, node, reach: node.w / 2 + node.ext.r });
           continue;
         }
         const m = ctx.measure(cell, 'sub', { textWidth: CELL_TEXT_W });
-        cellSize.set(cell.id, { w: m.width, h: m.height + (m.below ?? 0), reach: 0, ...(m.underline && { underline: true }) });
+        cellSize.set(cell.id, { w: m.width, h: m.height + (m.below ?? 0), reach: m.width, ...(m.underline && { underline: true }) });
       }
     }
-    const heads = rows.map((r) => ctx.measure(r, 'main', hasCols ? { textWidth: HEAD_TEXT_W } : undefined));
+    const heads = rows.map((r) => ctx.measure(r, rowRole, hasCols ? { textWidth: HEAD_TEXT_W } : undefined));
+    // a column name is set like a row head (XMind 27, tables.xmind): measure it as one
+    const model = rows[0] ?? topic;
+    const headers = columns.map((name) => ctx.measure(createTopic(name, { id: `${model.id}#column:${name}`, ...(model.style && { style: model.style }) }), rowRole));
     const rootSize = ctx.measure(topic, role);
     // Without columns (an empty table) the rows are as wide as the widest row head or the title.
-    const headW = hasCols ? ROW_HEAD_W : Math.max(rootSize.width, ...heads.map((h) => h.width + 24));
-    // a column is widened by the widest chart in it
-    const colW = columns.map((_, ci) => {
-      let w = COL_W;
+    let headW = hasCols ? Math.max(0, ...heads.map((h) => h.width + 2 * headPad)) : Math.max(rootSize.width, ...heads.map((h) => h.width + 24));
+    let colW = columns.map((_, ci) => {
+      let w = (headers[ci]?.width ?? 0) + 2 * headPad;
       for (const row of rows) for (const cell of row.children.attached) if (columnOf(cell, columns) === ci) w = Math.max(w, CELL_PAD * 2 + (cellSize.get(cell.id)?.reach ?? 0));
       return w;
     });
+    // "align by level" makes every column as wide as the widest (second pass of an aligned sheet)
+    if ((ctx as Partial<InternalContext>).levelFixed && colW.length) {
+      const widest = Math.max(...colW);
+      colW = colW.map(() => widest);
+    }
+    // the title bar holds its title on one line when it can: a narrow table widens its last column (or the heads)
+    const short = rootSize.width + 48 - (headW + colW.reduce((a, b) => a + b, 0));
+    if (short > 0 && colW.length) colW[colW.length - 1] = (colW[colW.length - 1] as number) + short;
+    else if (short > 0) headW += short;
     const width = headW + colW.reduce((a, b) => a + b, 0);
     const title = ctx.measure(topic, role, { textWidth: width - 48 });
-    const TITLE_H = Math.max(MIN_TITLE_H, title.height);
+    const TITLE_H = Math.max(inner ? 0 : MIN_TITLE_H, title.height);
+    const HEADER_H = Math.max(inner ? 0 : MIN_HEADER_H, ...headers.map((h) => h.height + rowPad));
 
     const rowH = rows.map((row, i) => {
       const stacks = columns.map(() => CELL_PAD);
@@ -118,31 +141,32 @@ function plan(ctx: LayoutContext, topic: Topic, role: TopicRole): Plan {
         stacks[c] = (stacks[c] as number) + (cellSize.get(cell.id) as { h: number }).h + CELL_GAP;
       }
       const tallest = stacks.length ? Math.max(...stacks.map((s) => s - CELL_GAP + CELL_PAD)) : 0;
-      return Math.max(tallest, (heads[i]?.height ?? 0) + ROW_PAD);
+      return Math.max(tallest, (heads[i]?.height ?? 0) + rowPad);
     });
     const height = TITLE_H + HEADER_H + rowH.reduce((a, b) => a + b, 0);
 
-    return { rows, columns, hasCols, cellSize, heads, headW, colW, rowH, width, height, TITLE_H };
+    return { rows, columns, hasCols, rowRole, cellSize, headW, colW, rowH, width, height, TITLE_H, HEADER_H };
 }
 
 export const spreadsheetEngine: LayoutEngine = {
   ids: [SPREADSHEET_ID],
   /** The whole table, so a parent structure can reserve the room (a table as a branch of a map). */
   size(ctx: LayoutContext, topic: Topic, role: TopicRole) {
-    const p = plan(ctx, topic, role);
+    const p = plan(ctx, topic, role, role === 'central' ? 0 : 1);
     return { width: p.width, height: p.height };
   },
   /** `origin` is the centre of the title bar of the central topic; of the whole table for a table inside another structure. */
   layout(ctx: LayoutContext, topic: Topic, origin: Point): void {
-    const role = ctx.result.topics.get(topic.id)?.role ?? 'central';
-    const { rows, columns, hasCols, cellSize, headW, colW, rowH, width, height, TITLE_H } = plan(ctx, topic, role);
+    const placedRoot = ctx.result.topics.get(topic.id);
+    const role = placedRoot?.role ?? 'central';
+    const depth = placedRoot?.depth ?? 0;
+    const { rows, columns, hasCols, rowRole, cellSize, headW, colW, rowH, width, height, TITLE_H, HEADER_H } = plan(ctx, topic, role, depth);
     // the table is centred on the origin horizontally, the title bar is centred on it vertically
     const left = origin.x - width / 2;
     const top = role === 'central' ? origin.y - TITLE_H / 2 : origin.y - height / 2;
     const table: Rect = { x: left, y: top, width, height };
 
     const titleRect: Rect = { x: left, y: top, width, height: TITLE_H };
-    const placedRoot = ctx.result.topics.get(topic.id);
     if (placedRoot) {
       placedRoot.rect = titleRect;
       placedRoot.textWidth = width - 48;
@@ -156,22 +180,26 @@ export const spreadsheetEngine: LayoutEngine = {
       x += w;
     }
     const headerTop = top + TITLE_H;
-    const grid = {
+    const grid: PlacedGrid = {
+      owner: topic.id,
       rect: table,
+      lines: [],
       title: titleRect,
       corner: { x: left, y: headerTop, width: headW, height: HEADER_H },
       columns: columns.map((name, i) => ({ title: name, rect: { x: colX[i] as number, y: headerTop, width: colW[i] as number, height: HEADER_H } })),
-      rows: [] as Array<{ topicId: string; rect: Rect }>,
+      rows: [],
     };
 
     let y = headerTop + HEADER_H;
     rows.forEach((row, i) => {
       const h = rowH[i] as number;
       grid.rows.push({ topicId: row.id, rect: { x: left, y, width, height: h } });
+      // every body cell has its own outline (XMind 27, tables.xmind: lines between the columns of every row)
+      columns.forEach((_, ci) => grid.lines?.push({ x: colX[ci] as number, y, width: colW[ci] as number, height: h }));
       ctx.result.topics.set(row.id, {
         topic: row,
-        role: 'main',
-        depth: 1,
+        role: rowRole,
+        depth: depth + 1,
         rect: { x: left, y, width: headW, height: h },
         parentId: topic.id,
         side: 'right',
@@ -201,7 +229,7 @@ export const spreadsheetEngine: LayoutEngine = {
         ctx.result.topics.set(cell.id, {
           topic: cell,
           role: 'sub',
-          depth: 2,
+          depth: depth + 2,
           // an underlined cell topic is drawn as text on a line as long as the text (XMind 27:
           // spreadsheet in structures.xmind, Wochenplan in tables.xmind); other cell topics fill the cell
           rect: { x: (colX[c] as number) + CELL_PAD, y: cy, width: size.underline ? size.w : (colW[c] as number) - CELL_PAD * 2, height: size.h },
@@ -215,19 +243,6 @@ export const spreadsheetEngine: LayoutEngine = {
       }
       y += h;
     });
-    const before = ctx.result.grid;
-    if (before && before.kind === undefined) {
-      // several tables on one sheet (a table as a branch of a map): keep the headers and rows of every one
-      const x1 = Math.min(before.rect.x, table.x), y1 = Math.min(before.rect.y, table.y);
-      const x2 = Math.max(before.rect.x + before.rect.width, table.x + table.width);
-      const y2 = Math.max(before.rect.y + before.rect.height, table.y + table.height);
-      before.rect = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
-      before.moreTitles = [...(before.moreTitles ?? []), titleRect];
-      before.moreTitleOwners = [...(before.moreTitleOwners ?? []), topic.id];
-      before.columns.push(...grid.columns);
-      before.rows.push(...grid.rows);
-      return;
-    }
-    ctx.result.grid = grid;
+    ctx.result.grids.push(grid);
   },
 };
