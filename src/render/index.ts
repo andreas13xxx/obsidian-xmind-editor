@@ -24,6 +24,7 @@ import {
   resolveLineStyle,
   applyTextTransform,
   resolveStyle,
+  withoutSubtreeLine,
   staticPalette,
   toPx,
   toWidth,
@@ -453,6 +454,8 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   if (!child || c.points.length < 2) return undefined;
   if (child.role === 'callout') return undefined; // a callout has a tail, no line
   const style = resolveStyle(ctx.env, child.topic, child.role);
+  // the line TO a topic does not take the width, pattern, taper or arrows the topic sets for the lines below it
+  const inc = resolveStyle(ctx.env, withoutSubtreeLine(child.topic), child.role);
   let shape = c.shape;
   // In XMind the line-class of a topic is the shape of the lines to its children (central topic: curve, main topic: elbow).
   const parent = ctx.layout.topics.get(c.fromId);
@@ -520,6 +523,17 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
       points = [...before, { x: last.x, y: endY }];
     }
   }
+  // trees: the trunk of a branch ends at the end of the child's underline; with rounded elbows it turns into the underline through
+  // a rounded corner (XMind 27, tree.branch-aligned.*: the corner is round, not square)
+  if (shape === 'rounded-elbow' && !c.fixed && c.shape === 'elbow' && points.length === 3 && (style.shape === 'underline' || style.shape === 'doubleUnderline')) {
+    const [p0, p1, p2] = points as [Point, Point, Point];
+    if (Math.abs(p1.x - p2.x) < 0.5) {
+      const dir = child.rect.x + child.rect.width / 2 < p2.x ? -1 : 1;
+      // a leg of 24px gives a corner of radius 12, as in XMind
+      points = [p0, p1, { x: p2.x + dir * Math.min(24, child.rect.width), y: p2.y }];
+      shape = 'arc';
+    }
+  }
   // XMind 27 draws the line classes arrowedCurve, brace, timeline and none the same way (Pruefungen-Test.xmind): one
   // straight line from the parent's side, level with the child as far as the side reaches, to the middle of the
   // child (of its underline when it has one)
@@ -543,9 +557,8 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
     const childUnder = under(style.shape);
     const parentUnder = under(resolveStyle(ctx.env, parent.topic, parent.role).shape);
     const endY = childUnder ? cr.y + cr.height : cr.y + cr.height / 2;
-    // a pointed or round parent has no corner to leave from: its lines start at the tip of its side
-    const pointed = ['diamond', 'ellipse', 'circle', 'hexagon', 'roundedHexagon', 'stadium', 'cutDiamond', 'star', 'heart', 'label', 'flag'].includes(resolveStyle(ctx.env, parent.topic, parent.role).shape);
-    const startY = parentUnder ? pr.y + pr.height : pointed ? pr.y + pr.height / 2 : Math.min(pr.y + pr.height, Math.max(pr.y, endY));
+    // XMind 27 ("Zweiglinien Formen"): the lines of a fold all leave from one point, the middle of the parent's side
+    const startY = parentUnder ? pr.y + pr.height : pr.y + pr.height / 2;
     points = [{ x: right ? pr.x + pr.width : pr.x, y: startY }, { x: right ? cr.x : cr.x + cr.width, y: endY }];
     shape = 'straight';
     tangent = undefined;
@@ -597,16 +610,41 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
     }
     shape = 'curve';
   }
+  // XMind 27 ("Zweiglinien Formen"), lines of a topic below the central one: "bight" and "roundedfold" are smooth S-curves that all
+  // leave from the middle of the parent's side (or the end of its underline) and arrive level at the child; a plain "curve" first
+  // runs a short way straight out of the parent, so the fan does not stick to the box
+  const lc = lineClass?.toLowerCase();
+  const sub = !!parent && parent.role !== 'central' && !c.fixed && axis !== 'v' && c.shape !== 'bracket' && points.length <= 2 && !c.marks;
+  if (sub && parent && (lc === 'bight' || lc === 'roundedfold')) {
+    const pr = parent.rect;
+    const b = points[points.length - 1] as Point;
+    const parentUnder = ['underline', 'doubleUnderline'].includes(resolveStyle(ctx.env, parent.topic, parent.role).shape);
+    const a = { x: b.x >= pr.x + pr.width / 2 ? pr.x + pr.width : pr.x, y: parentUnder ? pr.y + pr.height : pr.y + pr.height / 2 };
+    const mx = (a.x + b.x) / 2;
+    points = [a, b];
+    customD = `M${f2(a.x)} ${f2(a.y)}C${f2(mx)} ${f2(a.y)} ${f2(mx)} ${f2(b.y)} ${f2(b.x)} ${f2(b.y)}`;
+    shape = 'curve';
+    tangent = undefined;
+  } else if (sub && shape === 'curve' && !customD && !inc.tapered) {
+    const a = points[0] as Point;
+    const b = points[points.length - 1] as Point;
+    const dir = b.x >= a.x ? 1 : -1;
+    const stub = Math.min(12, Math.abs(b.x - a.x) / 3);
+    const a2 = { x: a.x + dir * stub, y: a.y };
+    const dx = b.x - a2.x;
+    const dy = b.y - a2.y;
+    customD = `M${f2(a.x)} ${f2(a.y)}L${f2(a2.x)} ${f2(a2.y)}C${f2(a2.x)} ${f2(a2.y + (dy * 2) / 3)} ${f2(b.x - (dx * 2) / 3)} ${f2(b.y)} ${f2(b.x)} ${f2(b.y)}`;
+  }
   let p: SVGPathElement;
-  const bight = lineClass?.toLowerCase() === 'bight';
-  if ((style.tapered || bight) && shape !== 'bracket') {
+  const bight = lc === 'bight' && !sub;
+  if ((inc.tapered || bight) && shape !== 'bracket') {
     // the trunk of a map takes the line width of the central topic it leaves (5pt in Projekt Werbung2.xmind)
-    const lw = trunk && parent ? resolveStyle(ctx.env, parent.topic, parent.role).lineWidth : style.lineWidth;
+    const lw = trunk && parent ? resolveStyle(ctx.env, parent.topic, parent.role).lineWidth : inc.lineWidth;
     p = el(ctx.doc, 'path', { d: taperedPath(points, shape, lw * 2.2, { ...(tangent && { tangent }), axis }), class: 'mw-connector mw-tapered', stroke: 'none' });
     paint(p, 'fill', style.lineColor);
   } else {
     p = el(ctx.doc, 'path', { d: customD ?? connectorPath(points, shape, { ...(tangent && { tangent }), axis }), class: 'mw-connector', fill: 'none', 'stroke-linecap': 'round' });
-    const pst = style.patternNone && parent ? resolveStyle(ctx.env, parent.topic, parent.role) : style;
+    const pst = inc.patternNone && parent ? resolveStyle(ctx.env, parent.topic, parent.role) : inc;
     lineAttrs(p, style.lineColor, trunk && parent ? resolveStyle(ctx.env, parent.topic, parent.role).lineWidth : pst.lineWidth, pst.linePattern);
   }
   if (style.handDrawn) p.setAttribute('filter', `url(#${HAND_FILTER})`);
@@ -617,20 +655,20 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   const endFrom = points[points.length - 2] as Point;
   const horizontal = shape === 'curve' || shape === 'elbow' || shape === 'rounded-elbow' || shape === 'fold' || shape === 'rounded-fold';
   const ang = horizontal && axis !== 'v' ? (endTip.x >= endFrom.x ? 0 : Math.PI) : Math.atan2(endTip.y - endFrom.y, endTip.x - endFrom.x);
-  const endKind = style.arrowEndSet || !parent ? style.arrowEnd : resolveStyle(ctx.env, parent.topic, parent.role).arrowEnd;
+  const endKind = inc.arrowEndSet || !parent ? inc.arrowEnd : resolveStyle(ctx.env, parent.topic, parent.role).arrowEnd;
   const spine = axis === 'v' && parent?.role === 'central' && Math.abs((points[0] as Point).x - endTip.x) < 1; // the axis of a vertical timeline has no arrow heads
-  const tip = !c.marks && !spine && endKind ? arrowHead(endKind, endTip, ang, 8 + style.lineWidth * 1.5) : undefined;
+  const tip = !c.marks && !spine && endKind ? arrowHead(endKind, endTip, ang, 8 + inc.lineWidth * 1.5) : undefined;
   // arrow head at the parent's end of the line ("arrow-begin-class")
   const startPt = points[0] as Point;
   const startTo = points[1] as Point;
   const startAng = horizontal && axis !== 'v' ? (startPt.x >= startTo.x ? 0 : Math.PI) : Math.atan2(startPt.y - startTo.y, startPt.x - startTo.x);
-  const beginTip = !c.marks && !spine && style.arrowBegin && style.arrowBegin !== 'none' ? arrowHead(style.arrowBegin, startPt, startAng, 8 + style.lineWidth * 1.5) : undefined;
+  const beginTip = !c.marks && !spine && inc.arrowBegin && inc.arrowBegin !== 'none' ? arrowHead(inc.arrowBegin, startPt, startAng, 8 + inc.lineWidth * 1.5) : undefined;
   if (tip || beginTip) {
     const g = el(ctx.doc, 'g', { class: 'mw-connector-arrow', 'data-from-id': c.fromId, 'data-to-id': c.toId });
     g.appendChild(p);
     for (const h of [tip, beginTip]) {
       if (!h) continue;
-      const a = el(ctx.doc, 'path', { class: 'mw-arrow', d: h.d, 'stroke-width': style.lineWidth, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+      const a = el(ctx.doc, 'path', { class: 'mw-arrow', d: h.d, 'stroke-width': inc.lineWidth, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
       paint(a, 'stroke', style.lineColor);
       paint(a, 'fill', h.filled ? style.lineColor : 'none');
       g.appendChild(a);

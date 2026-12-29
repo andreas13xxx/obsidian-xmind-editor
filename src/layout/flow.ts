@@ -405,7 +405,9 @@ function columnOf(node: Node, list: Node[], dir: Side, gap: number, vGap: number
   const H = stack(list, vGap);
   // XMind centres the points where the branch lines end on the parent: an underlined topic's line ends at the bottom of its
   // box, so the column moves up by half the box height of the outermost children (1 child: its underline is level with the parent's middle)
-  const lift = ((list[0]!.underline ? list[0]!.h : 0) + (list[list.length - 1]!.underline ? list[list.length - 1]!.h : 0)) / 4;
+  // An underlined parent sends its lines from the end of its own underline (its bottom edge), so the children are centred on that point:
+  // a chain of underlined topics with one child each runs along one level line (XMind 27, "Pfeilspitzen groß").
+  const lift = ((list[0]!.underline ? list[0]!.h : 0) + (list[list.length - 1]!.underline ? list[list.length - 1]!.h : 0)) / 4 - (node.underline && list.every((k) => k.underline) ? node.h / 2 : 0);
   for (const k of list) k.ry -= lift;
   let far = 0;
   for (const k of list) {

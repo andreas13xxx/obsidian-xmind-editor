@@ -516,6 +516,35 @@ function inheritedProp(env: StyleEnv, topic: Topic, key: string): string | undef
   return undefined;
 }
 
+/**
+ * Line properties a topic sets itself that describe the lines BELOW it, not the one leading to it (XMind 27, "Zweiglinien
+ * Breite und Muster"): a topic with `line-width: 5pt` gets a 5pt border and 5pt lines to its sub-topics and theirs, while the
+ * line from its parent stays as it was. Colour is different: `line-color` colours the line to the topic as well.
+ */
+const SUBTREE_LINE_KEYS = ['line-width', 'line-pattern', 'line-tapered', 'arrow-begin-class', 'arrow-end-class'] as const;
+
+/** The value of `key` on the nearest ancestor below the central topic that sets it in its own style. */
+function inheritedOwn(env: StyleEnv, topic: Topic, key: string): string | undefined {
+  let p = env.index.parent.get(topic.id);
+  for (let guard = 0; p && guard < 20; guard++) {
+    if ((env.index.depth.get(p.id) ?? 0) < 1) return undefined;
+    const v = p.style?.properties[key];
+    if (v !== undefined && v !== 'inherited') return v;
+    p = env.index.parent.get(p.id);
+  }
+  return undefined;
+}
+
+/** The topic as the line leading to it sees it: without the line properties that belong to the lines below it. */
+export function withoutSubtreeLine(topic: Topic): Topic {
+  const props = topic.style?.properties;
+  if (!props || !SUBTREE_LINE_KEYS.some((k) => k in props && props[k] !== 'inherited')) return topic;
+  const rest: StyleProps = { ...props };
+  // an "inherited" marker stays: the line to the topic still follows its parent then
+  for (const k of SUBTREE_LINE_KEYS) if (rest[k] !== 'inherited') delete rest[k];
+  return { ...topic, style: { ...topic.style, properties: rest } } as Topic;
+}
+
 export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): ResolvedStyle {
   const p = env.palette;
   // topics three or more levels down use the theme's levelN style when it has one (VS.xmind: level3 / level4)
@@ -529,6 +558,11 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   layers.push(classOverride(env, topic), themeRole);
   // "inherited" means: take the value of the parent topic (Einkaufsliste: main and sub topics inherit the central topic's 5pt line)
   const get = (k: string): string | undefined => {
+    // an ancestor's own value reaches a topic only when neither the topic, its class nor its theme role says anything
+    if ((SUBTREE_LINE_KEYS as readonly string[]).includes(k) && pick(layers, k) === undefined) {
+      const up = inheritedOwn(env, topic, k);
+      if (up !== undefined) return up;
+    }
     const v = pick(layers, k);
     return v === undefined && layers.some((l) => l?.[k] === 'inherited') ? inheritedProp(env, topic, k) : v;
   };
@@ -642,6 +676,9 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   } else if (!Number.isFinite(borderWidth) && role === 'sub' && topic.style?.properties['shape-class'] && shape !== 'roundedRect') {
     // a sub topic the author gave its own closed shape is outlined in the branch colour and width (Weekly Schedule.xmind circles)
     borderWidth = lineWidth;
+  } else if (!Number.isFinite(borderWidth) && role !== 'central' && lineWidth > 0 && isSet(topic.style?.properties['line-width'])) {
+    // the topic's own line width is also the width of its border (XMind 27, "Zweiglinien Breite und Muster": a 5pt topic has a 5pt frame)
+    borderWidth = lineWidth;
   } else if (!Number.isFinite(borderWidth)) {
     // XMind's default skeleton under a colour theme: main topics coloured by branch have no border
     const branchFilled = role === 'main' && fillInherits && plainSkeleton && hasTopicTheme(env.theme);
@@ -675,7 +712,7 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
     lineColor,
     lineWidth,
     linePattern,
-    borderPattern: parseLinePattern(get('border-line-pattern')),
+    borderPattern: parseLinePattern(get('border-line-pattern') ?? (isSet(topic.style?.properties['line-pattern']) ? patternRaw : undefined)),
     patternNone: patternRaw === 'none',
     handDrawn,
     // a map without any theme is drawn like XMind's default look: curves from the central topic, rounded elbows below it
