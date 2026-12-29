@@ -28,7 +28,8 @@ export function makeDraggable(el: HTMLElement, handle: HTMLElement): { moved: ()
     const dy = e.clientY - r.top;
     handle.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent): void => {
-      wasMoved = true;
+      if (Math.abs(ev.clientX - e.clientX) + Math.abs(ev.clientY - e.clientY) > 3) wasMoved = true;
+      if (!wasMoved) return;
       const l = Math.max(0, Math.min(ev.clientX - dx - box.left, box.width - el.offsetWidth));
       const t = Math.max(0, Math.min(ev.clientY - dy - box.top, box.height - el.offsetHeight));
       css(el, { left: `${l}px`, top: `${t}px`, right: 'auto', bottom: 'auto', transform: 'none' });
