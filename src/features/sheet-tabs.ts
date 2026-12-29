@@ -16,7 +16,10 @@ export interface SheetTabsHandlers {
 const LONG_PRESS_MS = 500;
 
 /** Bottom tab strip of the sheets. Redrawn as a whole whenever sheets change (few elements). */
+const observers = new WeakMap<HTMLElement, ResizeObserver>();
+
 export function renderSheetTabs(host: HTMLElement, sheets: readonly SheetTabInfo[], activeId: string, h: SheetTabsHandlers): void {
+  observers.get(host)?.disconnect();
   host.empty();
   const prev = host.createEl('button', { cls: 'mw-sheet-tab-nav clickable-icon', attr: { type: 'button', 'aria-label': t('sheet.scrollLeft'), title: t('sheet.scrollLeft') } });
   setIcon(prev, 'chevron-left');
@@ -35,10 +38,22 @@ export function renderSheetTabs(host: HTMLElement, sheets: readonly SheetTabInfo
     next.toggleClass('is-disabled', list.scrollLeft + list.clientWidth >= list.scrollWidth - 1);
   };
   list.addEventListener('scroll', update, { passive: true });
+  // the list has no width yet when a file opens: measure again whenever it is resized
+  const ro = new ResizeObserver(update);
+  ro.observe(list);
+  ro.observe(host);
+  observers.set(host, ro);
   for (const s of sheets) {
     const tab = list.createDiv({ cls: 'mw-sheet-tab', text: s.title || t('sheet.newTitle', { n: sheets.indexOf(s) + 1 }), attr: { role: 'tab', 'aria-selected': String(s.id === activeId), tabindex: '0' } });
     tab.toggleClass('is-active', s.id === activeId);
-    tab.addEventListener('click', () => h.select(s.id));
+    let fired = false; // a long press already opened the menu: the release must not also select
+    tab.addEventListener('click', () => {
+      if (fired) {
+        fired = false;
+        return;
+      }
+      h.select(s.id);
+    });
     tab.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -47,6 +62,9 @@ export function renderSheetTabs(host: HTMLElement, sheets: readonly SheetTabInfo
     });
     tab.addEventListener('contextmenu', (e) => {
       e.preventDefault();
+      if (fired) return; // the long press timer was first
+      if (timer !== undefined) fired = true; // touch: the release must not select
+      clear();
       h.menu(s.id, e.clientX, e.clientY);
     });
     // Long press on touch screens (contextmenu is not fired on iOS).
@@ -58,8 +76,10 @@ export function renderSheetTabs(host: HTMLElement, sheets: readonly SheetTabInfo
     tab.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') return;
       const { clientX, clientY } = e;
+      fired = false;
       timer = window.setTimeout(() => {
         timer = undefined;
+        fired = true;
         h.menu(s.id, clientX, clientY);
       }, LONG_PRESS_MS);
     });
@@ -71,8 +91,10 @@ export function renderSheetTabs(host: HTMLElement, sheets: readonly SheetTabInfo
   window.requestAnimationFrame(() => {
     const cur = list.querySelector<HTMLElement>('.is-active');
     if (cur) {
-      if (cur.offsetLeft < list.scrollLeft) list.scrollLeft = cur.offsetLeft;
-      else if (cur.offsetLeft + cur.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = cur.offsetLeft + cur.offsetWidth - list.clientWidth;
+      const lr = list.getBoundingClientRect();
+      const cr = cur.getBoundingClientRect();
+      if (cr.left < lr.left) list.scrollLeft += cr.left - lr.left;
+      else if (cr.right > lr.right) list.scrollLeft += cr.right - lr.right;
     }
     update();
   });
