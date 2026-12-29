@@ -671,8 +671,9 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   const lineWidth = toWidth(get('line-width'), role === 'central' ? 3 : 2);
   let borderWidth = toWidth(bwRaw, NaN);
   if (underlined) {
-    // XMind draws underline shapes in the branch line colour and width; a border width of 0 does not hide them.
-    if (!Number.isFinite(borderWidth) || borderWidth <= 0) borderWidth = lineWidth;
+    // XMind draws underline shapes in the branch line colour and width. A border width of 0 set on purpose hides the
+    // underline (themes.xmind: the lines end at the topic's edge, nothing runs under the text); one that is not set does not.
+    if (!Number.isFinite(borderWidth)) borderWidth = lineWidth;
   } else if (!Number.isFinite(borderWidth) && role === 'sub' && topic.style?.properties['shape-class'] && shape !== 'roundedRect') {
     // a sub topic the author gave its own closed shape is outlined in the branch colour and width (Weekly Schedule.xmind circles)
     borderWidth = lineWidth;
