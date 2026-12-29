@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LAYOUT_OPTIONS, layoutSheet } from '../../src/layout';
 import { createSheetRenderer } from '../../src/render';
+import { withoutSubtreeLine } from '../../src/render/style';
 import { createTopic } from '../../src/model/types';
 import type { Topic } from '../../src/model/types';
 import { emptyLayout, emptyWorkbook, fakeWidth, makeSheet, place } from './helpers';
@@ -137,5 +138,15 @@ describe('trees', () => {
     r.render(svg, wb, sheet, result, { resolveResource: () => undefined, readOnly: true, dark: false });
     const d = line(svg, b.id).getAttribute('d') ?? '';
     expect(d).toMatch(/Q/);
+  });
+});
+
+describe('withoutSubtreeLine', () => {
+  it('drops concrete line values but keeps "inherited" markers', () => {
+    const t = styled('t', { 'line-width': '5pt', 'line-pattern': 'inherited', 'line-color': '#f00' });
+    const p = withoutSubtreeLine(t).style?.properties ?? {};
+    expect(p['line-width']).toBeUndefined();
+    expect(p['line-pattern']).toBe('inherited');
+    expect(p['line-color']).toBe('#f00');
   });
 });

@@ -538,9 +538,10 @@ function inheritedOwn(env: StyleEnv, topic: Topic, key: string): string | undefi
 /** The topic as the line leading to it sees it: without the line properties that belong to the lines below it. */
 export function withoutSubtreeLine(topic: Topic): Topic {
   const props = topic.style?.properties;
-  if (!props || !SUBTREE_LINE_KEYS.some((k) => k in props)) return topic;
+  if (!props || !SUBTREE_LINE_KEYS.some((k) => k in props && props[k] !== 'inherited')) return topic;
   const rest: StyleProps = { ...props };
-  for (const k of SUBTREE_LINE_KEYS) delete rest[k];
+  // an "inherited" marker stays: the line to the topic still follows its parent then
+  for (const k of SUBTREE_LINE_KEYS) if (rest[k] !== 'inherited') delete rest[k];
   return { ...topic, style: { ...topic.style, properties: rest } } as Topic;
 }
 
@@ -557,7 +558,8 @@ export function resolveStyle(env: StyleEnv, topic: Topic, role: TopicRole): Reso
   layers.push(classOverride(env, topic), themeRole);
   // "inherited" means: take the value of the parent topic (Einkaufsliste: main and sub topics inherit the central topic's 5pt line)
   const get = (k: string): string | undefined => {
-    if ((SUBTREE_LINE_KEYS as readonly string[]).includes(k) && topic.style?.properties[k] === undefined) {
+    // an ancestor's own value reaches a topic only when neither the topic, its class nor its theme role says anything
+    if ((SUBTREE_LINE_KEYS as readonly string[]).includes(k) && pick(layers, k) === undefined) {
       const up = inheritedOwn(env, topic, k);
       if (up !== undefined) return up;
     }

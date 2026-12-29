@@ -721,7 +721,7 @@ export class MindMapView extends FileView {
         if (ids.length) this.exec(() => setCustomWidth(this.sheetId, ids, px));
       },
       setGridColumns: (n) => {
-        const ids = this.targetIds().map((id) => this.gridHeadOf(id)?.id).filter((id): id is string => !!id);
+        const ids = [...new Set(this.targetIds().map((id) => this.gridHeadOf(id)?.id).filter((id): id is string => !!id))];
         if (ids.length) this.exec(() => setExtendedStyle(this.sheetId, ids, 'grid-number-of-columns', String(n)));
       },
       setStructure: (id) => {
@@ -852,7 +852,7 @@ export class MindMapView extends FileView {
     if (!topic) return undefined;
     if (this.isGridHead(topic)) return topic;
     const parent = parentOf(sheet, id);
-    return parent && this.isGridHead(parent) ? parent : undefined;
+    return parent && this.isGridHead(parent) && parent.children.attached.some((c) => c.id === id) ? parent : undefined;
   }
 
   /** The topic that lays its children out as a grid: the root, or a branch with its own grid structure. */
