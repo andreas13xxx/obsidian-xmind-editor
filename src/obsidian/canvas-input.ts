@@ -7,6 +7,7 @@ export type Hit =
   | { kind: 'relationship'; id: string }
   | { kind: 'boundary'; id: string; ownerId: string }
   | { kind: 'summary'; id: string }
+  | { kind: 'legend' }
   | { kind: 'background' };
 
 /** Maps a DOM event target to what the renderer drew there (data-* attributes of the render layer). */
@@ -25,6 +26,7 @@ export function hitFromTarget(target: EventTarget | null): Hit {
   if (b) return { kind: 'boundary', id: b.getAttribute('data-boundary-id') ?? '', ownerId: b.getAttribute('data-owner-id') ?? '' };
   const s = el.closest('[data-summary-id]');
   if (s) return { kind: 'summary', id: s.getAttribute('data-summary-id') ?? '' };
+  if (el.closest('.mw-legend')) return { kind: 'legend' };
   return { kind: 'background' };
 }
 

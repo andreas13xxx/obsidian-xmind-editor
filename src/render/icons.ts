@@ -118,14 +118,19 @@ function smiley(kind: string): IconShape[] {
   return [...base, ...eyes, path('M4.8 9.4Q8 12.6 11.2 9.4', line)];
 }
 
-function star(color: string): IconShape[] {
+/** A round badge with a star in it (XMind 27); the two dark tones are pale badges with a coloured star. */
+function star(color: string, pale: boolean): IconShape[] {
   const pts: string[] = [];
   for (let i = 0; i < 10; i++) {
-    const r = i % 2 === 0 ? 7.4 : 3.1;
+    const r = i % 2 === 0 ? 4.6 : 2;
     const a = (Math.PI / 5) * i - Math.PI / 2;
     pts.push(`${(8 + r * Math.cos(a)).toFixed(2)},${(8.4 + r * Math.sin(a)).toFixed(2)}`);
   }
-  return [{ t: 'polygon', a: { points: pts.join(' '), fill: color, stroke: color, 'stroke-linejoin': 'round', 'stroke-width': 0.6 } }];
+  const ink = pale ? color : WHITE;
+  return [
+    circle(8, 8, 7.2, { fill: pale ? '#e6e9f0' : color }),
+    { t: 'polygon', a: { points: pts.join(' '), fill: ink, stroke: ink, 'stroke-linejoin': 'round', 'stroke-width': 0.6 } },
+  ];
 }
 
 const GLYPH_COLOR: Record<string, string> = { plus: '#2f9e44', minus: '#e5484d', question: '#1c7ed6', exclam: '#e5484d', attention: XM.orange, info: XM.slate, wrong: '#e5484d', right: '#2f9e44', pause: '#868e96' };
@@ -234,7 +239,7 @@ export function markerIcon(markerId: string): Icon {
       circle(8, 8, 7.2, { fill: pale ? (id.includes('dark-gray') ? '#e6e9f0' : '#e3f3ef') : c }),
       path(flag, { fill: pale ? c : WHITE, stroke: pale ? c : WHITE, 'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
     ];
-  } else if (id.startsWith('star')) shapes = star(colorOf(id, '#f5c400'));
+  } else if (id.startsWith('star')) shapes = star(colorOf(id, '#f5c400'), id.includes('dark-gray') || id.includes('dark-green'));
   else if (id.startsWith('people') || id.startsWith('man') || id.startsWith('woman')) {
     const c = colorOf(id);
     shapes = [circle(8, 4.8, 3, { fill: c }), path('M2.2 15a5.8 5.8 0 0 1 11.6 0z', { fill: c })];

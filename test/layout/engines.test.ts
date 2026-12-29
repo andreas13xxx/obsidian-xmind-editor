@@ -1,3 +1,4 @@
+import { xmindSplit } from '../../src/layout/flow';
 import { describe, expect, it } from 'vitest';
 import { effectiveStructure, layoutSheet, layoutSheetWithWarnings, neighbor } from '../../src/layout';
 import { STRUCTURE_DEFS as SUPPORTED_STRUCTURES } from '../../src/layout/engines';
@@ -49,8 +50,9 @@ describe('every structure', () => {
       for (const p of r.topics.values()) {
         if (!p.parentId) continue;
         const par = get(r, p.parentId);
-        // the free timeline was measured on XMind: its stages sit 16px beside the axis
-        if (s.id.includes('tree') || s.id.startsWith('org.xmind.ui.timeline.vertical') || /^org\.xmind\.ui\.timeline\.horizontal(\.rtl)?$/.test(s.id)) continue;
+        // the free timeline was measured on XMind: its stages sit 16px beside the axis; a fishbone without a theme hangs its
+        // first sub-topic close below the main topic (XMind 27, fishbone.leftHeaded in structures.xmind)
+        if (s.id.includes('fishbone') || s.id.includes('tree') || s.id.startsWith('org.xmind.ui.timeline.vertical') || /^org\.xmind\.ui\.timeline\.horizontal(\.rtl)?$/.test(s.id)) continue;
         const dx = Math.max(p.rect.x - (par.rect.x + par.rect.width), par.rect.x - (p.rect.x + p.rect.width));
         const dy = Math.max(p.rect.y - (par.rect.y + par.rect.height), par.rect.y - (p.rect.y + p.rect.height));
         expect(Math.max(dx, dy)).toBeGreaterThanOrEqual(options.hGap - 0.001);
@@ -410,5 +412,16 @@ describe('boundary title', () => {
     };
     // the long title needs several lines in this narrow boundary: the boundary moves down by about their height
     expect(gapFor('Ein langer Titel für einen schmalen Rahmen, der umbrechen muss') - gapFor(undefined)).toBeGreaterThan(40);
+  });
+});
+
+describe('xmindSplit (XMind\'s own split of a map)', () => {
+  it('keeps two small branches on the right', () => {
+    expect(xmindSplit([60, 25], 12)).toBe(2);
+  });
+  it('deals tall branches from both ends', () => {
+    expect(xmindSplit([300, 300, 300, 300], 12)).toBe(2);
+    expect(xmindSplit([500], 12)).toBe(1);
+    expect(xmindSplit([], 12)).toBe(0);
   });
 });

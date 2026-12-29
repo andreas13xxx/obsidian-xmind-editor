@@ -79,6 +79,8 @@ export interface Connector {
   join?: number;
   /** A dot at the first point and an arrow head at the last one (timeline stops). */
   marks?: boolean;
+  /** With `marks`: a dot on the axis only, no arrow head. */
+  dotOnly?: boolean;
 }
 
 export interface PlacedBoundary {

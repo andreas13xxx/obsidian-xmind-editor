@@ -74,6 +74,8 @@ export interface Node {
   axis?: { start: number; end: number };
   /** A stop of a horizontal timeline (a child of the head). */
   stop?: boolean;
+  /** Head of a sided timeline drawn without a theme: stops close to the axis. */
+  plainStops?: boolean;
 }
 
 const PAD = 8; // boundary padding
@@ -84,6 +86,11 @@ const SUMMARY_GAP = 36; // range bbox -> summary topic
  */
 const BRACE_EXTRA_ROOT = 44;
 const BRACE_EXTRA = 14;
+/**
+ * Extra distance between a central topic with a logic chart and its main topics: XMind 27 draws about 90px there, a map
+ * about 40 (screenshots of Nummerierung, Legende and Standard-Strukturen in content.xmind).
+ */
+const LOGIC_EXTRA_ROOT = 50;
 /**
  * Extra vertical gap between the main topics (children of the central topic); XMind spaces whole
  * branches about 35px wider than siblings inside a branch.
@@ -151,6 +158,15 @@ function childSpec(ctx: LayoutContext, parent: Node, kid: Topic, side: Side): { 
     if (!s || s.kind === 'map' || s.kind === 'logic') return r.external ? r : { spec: mapDefault };
     if (s.kind === 'org') return { spec: s };
     return { spec: { ...s, dir: side } }; // tree / brace follow the side they sit on
+  }
+  // the sheet's default for main topics applies below any central topic, not only a map (XMind 27: logic.right root with a
+  // skeleton extension that asks for org-chart.down main topics)
+  const mainDefault = ctx.options.structureDefaults?.mainTopic;
+  if (!kid.structureClass && mainDefault && parent.depth === 0 && own.kind !== 'timeline') {
+    const r = resolveSpec(ctx, kid, mainDefault);
+    const s = r.spec;
+    if (r.external) return r;
+    if (s && s.kind !== 'map') return { spec: s.kind === 'org' ? s : { ...s, dir: s.kind === 'logic' ? own.dir : side } };
   }
   // a stage of a vertical timeline with free stages that names no structure hangs its sub-topics like a tree chart, on the
   // side of the axis it sits on (XMind 27, Strukturen-Test.xmind)
@@ -238,19 +254,40 @@ function balancedSplit(ctx: LayoutContext, topic: Topic, kidRole: TopicRole, dep
     const n = build(ctx, k, kidRole, depth + 1, childSpec(ctx, node, k, 'right'), 'right', 'child');
     return n.ext.t + n.ext.b;
   });
-  const total = heights.reduce((a, b) => a + b, 0) + gap * Math.max(0, attached.length - 1);
-  // Move topics to the right until the middle of the next one would pass the middle of the whole map. This gave the
-  // same split as XMind for Zeitmanagement (5 of 14), Homelab (2 of 4), KI (1 of 6), Webentwicklung (2 of 6),
-  // Weekly Schedule (2 of 5) and Lebensmittel Einkaufsliste (5 of 9).
+  return xmindSplit(heights, gap);
+}
+
+/**
+ * XMind's own split (its layout function for map structures without a stored `right-number`): the branches are dealt
+ * out from both ends, the side with the smaller sum so far takes the next one, from the top for the right side and from
+ * the bottom for the left. If the first two branches are both small (under 180 * (ln(n) + 1) px) at least two stay on
+ * the right. Branches of one boundary or summary stay together in XMind; that part is not modelled here.
+ */
+export function xmindSplit(heights: readonly number[], gap: number): number {
+  const len = heights.length;
+  if (len < 1) return 0;
+  if (len === 1) return 1;
+  let n = 0;
+  let l = len;
+  let a = 0;
   let right = 0;
-  let k = 1;
-  for (; k < attached.length; k++) {
-    right += heights[k - 1] as number;
-    const before = right + gap * (k - 1);
-    // 2px of slack: our text heights differ from XMind's by about a pixel (Lebensmittel Einkaufsliste: 447 against 448, XMind took 5 of 9)
-    if (before + (heights[k] as number) / 2 >= total / 2 - 2) break;
+  let left = 0;
+  let count = 0;
+  while (n < l) {
+    const h = heights[a] as number;
+    if (a === l) {
+      if (left > 0) left += gap;
+      left += h;
+    } else {
+      if (right > 0) right += gap;
+      right += h;
+      count += 1;
+    }
+    if (right > left) a = --l;
+    else a = ++n;
   }
-  return attached.length > 1 ? Math.min(k, attached.length - 1) : attached.length;
+  const small = (h: number): boolean => h < 180 * (Math.log(len) + 1);
+  return small(heights[0] as number) && small(heights[1] as number) ? Math.max(count, 2) : count;
 }
 
 /** Reads `right-number` from the unbalanced-map extension (kept in `topic.extra.extensions`). */
@@ -334,11 +371,13 @@ export function build(
     sideKids.set(spec.dir, node.kids);
     switch (spec.kind) {
       case 'logic':
-        columnOf(node, node.kids, spec.dir, hGap, siblingGap(node, vGap));
+        columnOf(node, node.kids, spec.dir, hGap + (depth === 0 && role === 'central' ? LOGIC_EXTRA_ROOT : 0), siblingGap(node, vGap));
         break;
       case 'brace': {
         const braceGap = hGap + (depth === 0 ? BRACE_EXTRA_ROOT : BRACE_EXTRA);
+        const before = { t: node.ext.t, b: node.ext.b };
         columnOf(node, node.kids, spec.dir, braceGap, siblingGap(node, vGap));
+        centreOnEnds(node, before);
         braceSpine(node, spec.dir, braceGap);
         break;
       }
@@ -350,16 +389,16 @@ export function build(
         break;
       case 'fishbone':
         // only the head gets bones; deeper topics hang their children beside them as a column
-        if (isHead(node)) fishboneOf(ctx, node, vGap);
+        if (isHead(node)) fishboneOf(ctx, node, vGap, (ctx as Partial<InternalContext>).freeArcs === true);
         else columnOf(node, node.kids, spec.dir, hGap, vGap);
         break;
       case 'timelineH':
         // the head places the stops and the first level beyond them; deeper topics hang beside their parent
-        if (isHead(node)) timelineHOf(node);
+        if (isHead(node)) timelineHOf(node, (ctx as Partial<InternalContext>).freeArcs === true);
         else if (!node.stop) columnOf(node, node.kids, 'right', hGap, vGap);
         break;
       case 'timeline':
-        if (isHead(node)) (spec.free ? () => timelineFreeOf(node, (ctx as Partial<InternalContext>).freeArcs === true) : () => timelineOf(node))();
+        if (isHead(node)) (spec.free ? () => timelineFreeOf(node, (ctx as Partial<InternalContext>).freeArcs === true) : () => timelineOf(node, (ctx as Partial<InternalContext>).freeArcs === true))();
         else columnOf(node, node.kids, node.side === 'left' ? 'left' : 'right', hGap, vGap);
         break;
     }
@@ -368,9 +407,11 @@ export function build(
   // callouts: stacked above the topic, aligned with its outer edge. shortcut: may touch a wide
   // neighbouring branch; upgrade when callouts need real collision handling.
   if (topic.children.callout.length) {
-    let cursor = -node.h / 2 - CALLOUT_GAP;
+    // the bubble sits above the whole branch (XMind: a callout clears the sub-topics that reach above its topic)
+    let cursor = -Math.max(node.h / 2, node.ext.t) - CALLOUT_GAP;
     const dirSign = spec.dir === 'left' ? -1 : 1;
-    for (const c of topic.children.callout) {
+    // XMind shows one callout per topic (the first)
+    for (const c of topic.children.callout.slice(0, 1)) {
       const cn = build(ctx, c, 'callout', depth + 1, { spec: plainSpec(spec, spec.dir) }, spec.dir, 'callout');
       cn.ry = cursor - cn.ext.b;
       cn.rx = dirSign > 0 ? -node.w / 2 + cn.ext.l : node.w / 2 - cn.ext.r;
@@ -423,6 +464,24 @@ function columnOf(node: Node, list: Node[], dir: Side, gap: number, vGap: number
   else node.ext.l = Math.max(node.ext.l, far);
   node.ext.t = Math.max(node.ext.t, H / 2 + lift);
   node.ext.b = Math.max(node.ext.b, H / 2 - lift);
+}
+
+/**
+ * XMind 27 puts the parent of a brace level with the middle between its first and last child (brace.right in
+ * structures.xmind: Haupt 1 at 147, Haupt 5 at 527, centre at 337), not in the middle of the whole column.
+ */
+function centreOnEnds(node: Node, before: { t: number; b: number }): void {
+  if (!node.kids.length) return;
+  const shift = -((node.kids[0] as Node).ry + (node.kids[node.kids.length - 1] as Node).ry) / 2;
+  let t = before.t;
+  let b = before.b;
+  for (const k of node.kids) {
+    k.ry += shift;
+    t = Math.max(t, -(k.ry - k.ext.t));
+    b = Math.max(b, k.ry + k.ext.b);
+  }
+  node.ext.t = t;
+  node.ext.b = b;
 }
 
 /** Brace spine halfway between parent and children, from the first to the last child's centre (as XMind). */
@@ -482,9 +541,19 @@ const BONE_FIRST_STUB = 80;
 const BONE_LAST_STUB = 73;
 const BONE_STUB = 40;
 const BONE_EMPTY = 73;
+/**
+ * Without a theme XMind 27 draws a tighter fishbone (XMind 27 screenshot of fishbone.leftHeaded in structures.xmind): the first bone
+ * leaves the spine about 55px from the head, the first stub sits 50px below the main topic, the last 55px above the
+ * spine, and the sub-topics are about 5px closer together.
+ */
+const PLAIN_FISH = { first: 55, firstStub: 50, lastStub: 55, tighter: 5 };
 
-function fishboneOf(ctx: LayoutContext, node: Node, vGap: number): void {
+function fishboneOf(ctx: LayoutContext, node: Node, vGap0: number, plain = false): void {
   if (!node.kids.length) return;
+  const vGap = plain ? Math.max(0, vGap0 - PLAIN_FISH.tighter) : vGap0;
+  const FIRST = plain ? PLAIN_FISH.first : FISH_FIRST;
+  const FIRST_STUB = plain ? PLAIN_FISH.firstStub : BONE_FIRST_STUB;
+  const LAST_STUB = plain ? PLAIN_FISH.lastStub : BONE_LAST_STUB;
   const sign: 1 | -1 = node.spec?.dir === 'right' ? 1 : -1;
   const empty = Math.max(BONE_EMPTY, node.h / 2 + 17);
   const starts: number[] = [];
@@ -499,14 +568,14 @@ function fishboneOf(ctx: LayoutContext, node: Node, vGap: number): void {
     subs.forEach((c, j) => {
       if (j) span += (subs[j - 1] as Node).ext.b + c.ext.t + vGap;
     });
-    const L = subs.length ? BONE_FIRST_STUB + span + BONE_LAST_STUB : empty; // bone length (spine to the main topic's edge)
+    const L = subs.length ? FIRST_STUB + span + LAST_STUB : empty; // bone length (spine to the main topic's edge)
     const calloutTop = Math.max(k.h / 2, ...k.callouts.map((c) => -(c.ry - c.ext.t)));
     const calloutBottom = Math.max(k.h / 2, ...k.callouts.map((c) => c.ry + c.ext.b));
     k.ry = up ? -(L + calloutBottom) : L + calloutTop;
     // rebuild the extent: the box and its callouts, then the sub-topics as they are placed below
     k.ext = { l: k.w / 2, r: k.w / 2, t: k.h / 2, b: k.h / 2 };
     for (const c of k.callouts) grow(k.ext, c.rx - c.ext.l, c.rx + c.ext.r, c.ry - c.ext.t, c.ry + c.ext.b);
-    let d = L - BONE_FIRST_STUB;
+    let d = L - FIRST_STUB;
     const reach: number[] = [];
     k.stubs = [];
     subs.forEach((c, j) => {
@@ -526,7 +595,7 @@ function fishboneOf(ctx: LayoutContext, node: Node, vGap: number): void {
     if (k.spec) summariesOf(ctx, k, new Map([[k.spec.dir, k.kids]]), k.spec.dir);
     boundariesOf(k);
     const farExt = sign < 0 ? k.ext.l : k.ext.r;
-    let u = i === 0 ? node.w / 2 + FISH_FIRST : (starts[i - 1] as number) + FISH_STEP;
+    let u = i === 0 ? node.w / 2 + FIRST : (starts[i - 1] as number) + FISH_STEP;
     if (i >= 2) {
       u = Math.max(u, (far[i - 2] as number) + FISH_GAP + k.w / 2 - FISH_SLANT * L);
       // the sub-topics of the bone before the previous one on this side must clear this bone at their own height
@@ -550,19 +619,24 @@ function fishboneOf(ctx: LayoutContext, node: Node, vGap: number): void {
  */
 const TIMELINE_GAP = 100;
 
-function timelineOf(node: Node): void {
+function timelineOf(node: Node, plain = false): void {
   const up = node.spec?.up === true;
-  let cursor = node.h / 2 + TIMELINE_GAP;
-  for (const k of node.kids) {
+  let cursor = node.h / 2 + TIMELINE_GAP + (plain ? PLAIN_FIRST_GAP : 0);
+  node.kids.forEach((k, i) => {
     alignFirstKid(k);
     k.side = 'down';
     k.rx = 0;
+    // without a theme the first stage keeps its distance from the head by its own box; its sub-topics may reach toward the head (XMind 27)
+    const near = plain && i === 0 ? k.h / 2 : null;
     // upwards: the first stage is nearest the head, at the bottom; a stage's own sub-topics still read downwards
-    k.ry = up ? -(cursor + k.ext.b) : cursor + k.ext.t;
+    k.ry = up ? -(cursor + (near ?? k.ext.b)) : cursor + (near ?? k.ext.t);
     cursor = up ? -k.ry + k.ext.t + TIMELINE_GAP : k.ry + k.ext.b + TIMELINE_GAP;
     grow(node.ext, k.rx - k.ext.l, k.rx + k.ext.r, k.ry - k.ext.t, k.ry + k.ext.b);
-  }
+  });
 }
+
+/** Extra distance of the first stage from the head when drawn without a theme (XMind 27: 110px edge to edge instead of 100). */
+const PLAIN_FIRST_GAP = 10;
 
 /** XMind puts the first sub-topic of a stage on the stage's own row; the rest of its subtree hangs below. */
 function alignFirstKid(k: Node): void {
@@ -654,9 +728,13 @@ function timelineOnAxisOf(node: Node): void {
   node.axis = { start: node.w / 2, end: (node.kids[node.kids.length - 1] as Node).rx };
 }
 
-function timelineHOf(node: Node): void {
+/** Without a theme XMind 27 puts the stops of a sided timeline this close to the axis, joined by a short stub with a dot (no arrow). */
+const TH_PLAIN_FROM_AXIS = 15;
+
+function timelineHOf(node: Node, plain = false): void {
   if (!node.kids.length) return;
   if (node.spec?.onAxis) return timelineOnAxisOf(node);
+  node.plainStops = plain;
   const start = node.w / 2 + TH_AXIS_GAP;
   const reach = { up: -Infinity, down: -Infinity };
   let prev = start + TH_FIRST - TH_STEP;
@@ -678,7 +756,8 @@ function timelineHOf(node: Node): void {
     reach[k.side] = x + k.ext.r;
     prev = x;
     k.rx = x;
-    k.ry = up ? -(TH_FROM_AXIS + k.h / 2) : TH_FROM_AXIS + k.h / 2;
+    const away = plain ? TH_PLAIN_FROM_AXIS + k.h / 2 : TH_FROM_AXIS + k.h / 2;
+    k.ry = up ? -away : away;
     end = Math.max(end, x + TH_TAIL);
     grow(node.ext, k.rx - k.ext.l, k.rx + k.ext.r, k.ry - k.ext.t, k.ry + k.ext.b);
   });
@@ -928,7 +1007,8 @@ function placeNode(ctx: LayoutContext, node: Node, cx: number, cy: number, paren
       place(ctx, k, cx + k.rx, cy + k.ry, node);
       const up = k.side === 'up';
       if (node.spec.onAxis) continue; // the stops sit on the axis: no stub, no dot
-      res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx + k.rx, y: cy }, { x: cx + k.rx, y: cy + (up ? -TH_ARROW : TH_ARROW) }], shape: 'straight', fixed: true, marks: true });
+      const len = node.plainStops ? TH_PLAIN_FROM_AXIS : TH_ARROW;
+      res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx + k.rx, y: cy }, { x: cx + k.rx, y: cy + (up ? -len : len) }], shape: 'straight', fixed: true, marks: true, ...(node.plainStops && { dotOnly: true }) });
     }
     return placeRest(ctx, node, rect, cx, cy);
   }
@@ -999,7 +1079,8 @@ function placeNode(ctx: LayoutContext, node: Node, cx: number, cy: number, paren
       fromId: node.topic.id,
       toId: k.topic.id,
       points: link.points,
-      shape: k.shape,
+      // below the sub-topics of a bone XMind 27 joins the children with rounded corners (fishbone.leftHeaded in structures.xmind)
+      shape: k.shape === 'fishbone-bone' ? 'rounded-elbow' : k.shape,
       ...(link.tangent && { tangent: link.tangent }),
       axis: node.spec?.kind === 'org' ? 'v' : 'h',
     });

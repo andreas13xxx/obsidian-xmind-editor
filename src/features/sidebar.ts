@@ -202,10 +202,9 @@ export interface SidebarExtras {
 const NUMBER_FORMATS: ReadonlyArray<{ value: string; label: StringKey }> = [
   { value: 'none', label: 'sidebar.numbering.none' },
   { value: 'numeral-arabic', label: 'sidebar.numbering.arabic' },
-  { value: 'lowercase-alpha', label: 'sidebar.numbering.lowerAlpha' },
-  { value: 'uppercase-alpha', label: 'sidebar.numbering.upperAlpha' },
-  { value: 'lowercase-roman', label: 'sidebar.numbering.lowerRoman' },
-  { value: 'uppercase-roman', label: 'sidebar.numbering.upperRoman' },
+  { value: 'alphabet-lowercase', label: 'sidebar.numbering.lowerAlpha' },
+  { value: 'alphabet-uppercase', label: 'sidebar.numbering.upperAlpha' },
+  { value: 'numeral-roman', label: 'sidebar.numbering.upperRoman' },
 ];
 
 const OBJECT_SHAPES: Record<ObjectModel['kind'], ReadonlyArray<{ value: string; prefix: string; label: StringKey }>> = {
