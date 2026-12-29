@@ -191,6 +191,9 @@ export interface SidebarExtras {
     setTapered(on: boolean): void;
     alignByLevel: boolean;
     setAlignByLevel(on: boolean): void;
+    /** Columns of the grid the central topic lays out; undefined when the map is not a grid. */
+    gridColumns: number | undefined;
+    setGridColumns(n: number): void;
     legend: boolean;
     setLegend(on: boolean): void;
   };
@@ -252,6 +255,13 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
       }
     });
     return s;
+  };
+  const gridColumnsRow = (parent: HTMLElement, value: number, set: (n: number) => void): void => {
+    const cols = row(parent, 'sidebar.gridColumns').createEl('input', { attr: { type: 'number', min: '1', max: '64', step: '1', value: String(value) } });
+    cols.addEventListener('change', () => {
+      const n = Math.round(Number(cols.value));
+      if (Number.isFinite(n) && n >= 1 && n <= 64) set(n);
+    });
   };
   const row = (parent: HTMLElement, label: StringKey): HTMLElement => {
     const r = parent.createDiv({ cls: 'mw-sidebar-row' });
@@ -352,6 +362,7 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
     check('sidebar.map.rainbow', x2.map.rainbow, (v) => x2.map.setRainbow(v));
     check('sidebar.map.tapered', x2.map.tapered, (v) => x2.map.setTapered(v));
     check('sidebar.alignByLevel', x2.map.alignByLevel, (v) => x2.map.setAlignByLevel(v));
+    if (x2.map.gridColumns !== undefined) gridColumnsRow(map, x2.map.gridColumns, (n) => x2.map.setGridColumns(n));
     check('sidebar.map.legend', x2.map.legend, (v) => x2.map.setLegend(v));
     check('sidebar.map.dots', x2.map.dots, (v) => x2.map.setDots(v));
     map.createDiv({ cls: 'mw-sidebar-note', text: t('sidebar.map.dotsNote') });
@@ -453,13 +464,7 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   for (const s of structures) ss.createEl('option', { text: s.label, attr: { value: s.id } });
   ss.value = m.structure ?? '';
   ss.addEventListener('change', () => h.setStructure(ss.value || undefined));
-  if (m.gridColumns !== undefined) {
-    const cols = row(st, 'sidebar.gridColumns').createEl('input', { attr: { type: 'number', min: '1', max: '64', step: '1', value: String(m.gridColumns) } });
-    cols.addEventListener('change', () => {
-      const n = Math.round(Number(cols.value));
-      if (Number.isFinite(n) && n >= 1 && n <= 64) h.setGridColumns(n);
-    });
-  }
+  if (m.gridColumns !== undefined) gridColumnsRow(st, m.gridColumns, (n) => h.setGridColumns(n));
 
   // ---- numbering (of the sub-topics)
   const nu = section('sidebar.numbering');

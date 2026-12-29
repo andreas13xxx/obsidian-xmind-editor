@@ -49,6 +49,7 @@ import {
   duplicateSheet,
   findSheet,
   findTopic,
+  parentOf,
   hrefKind,
   layoutSheetWithWarnings,
   neighbor,
@@ -720,7 +721,7 @@ export class MindMapView extends FileView {
         if (ids.length) this.exec(() => setCustomWidth(this.sheetId, ids, px));
       },
       setGridColumns: (n) => {
-        const ids = this.targetIds();
+        const ids = this.targetIds().map((id) => this.gridHeadOf(id)?.id).filter((id): id is string => !!id);
         if (ids.length) this.exec(() => setExtendedStyle(this.sheetId, ids, 'grid-number-of-columns', String(n)));
       },
       setStructure: (id) => {
@@ -782,6 +783,8 @@ export class MindMapView extends FileView {
           const themeOn = this.currentSheet().theme?.roles['centralTopic']?.properties['alignment-by-level'] === 'actived';
           this.exec(() => setStyleProps(this.sheetId, [this.currentSheet().rootTopic.id], { 'alignment-by-level': on ? 'actived' : themeOn ? 'inactived' : null }));
         },
+        gridColumns: ((root) => (this.isGridHead(root) ? gridColumns(root) : undefined))(this.currentSheet().rootTopic),
+        setGridColumns: (n) => this.exec(() => setExtendedStyle(this.sheetId, [this.currentSheet().rootTopic.id], 'grid-number-of-columns', String(n))),
         legend: (this.currentSheet().extra['legend'] as { visibility?: string } | undefined)?.visibility === 'visible',
         setLegend: (on) => this.exec(() => setLegendVisible(this.sheetId, on)),
         dots: dotGrid,
@@ -842,6 +845,16 @@ export class MindMapView extends FileView {
     };
   }
 
+  /** The grid a topic belongs to: the topic itself when it is the head, else the head it is a cell of (so a selected cell shows the columns too). */
+  private gridHeadOf(id: string): Topic | undefined {
+    const sheet = this.currentSheet();
+    const topic = findTopic(sheet, id);
+    if (!topic) return undefined;
+    if (this.isGridHead(topic)) return topic;
+    const parent = parentOf(sheet, id);
+    return parent && this.isGridHead(parent) ? parent : undefined;
+  }
+
   /** The topic that lays its children out as a grid: the root, or a branch with its own grid structure. */
   private isGridHead(topic: Topic): boolean {
     const sheet = this.currentSheet();
@@ -876,7 +889,7 @@ export class MindMapView extends FileView {
       linePattern: String(own['line-pattern'] ?? (st.linePattern === 'dashed' ? 'dash' : st.linePattern === 'dotted' ? 'dot' : st.linePattern)),
       numberingFormat: this.childNumbering(topic)?.format ?? 'none',
       numberingTiered: this.childNumbering(topic)?.tiered === true,
-      gridColumns: this.isGridHead(topic) ? gridColumns(topic) : undefined,
+      gridColumns: ((head) => (head ? gridColumns(head) : undefined))(this.gridHeadOf(topic.id)),
       arrowEnd: st.arrowEnd.split('.').pop() ?? 'none',
       arrowBegin: st.arrowBegin.split('.').pop() ?? 'none',
       tapered: st.tapered,
