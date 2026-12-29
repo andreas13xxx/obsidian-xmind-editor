@@ -730,6 +730,12 @@ function timelineOnAxisOf(node: Node): void {
 
 /** Without a theme XMind 27 puts the stops of a sided timeline this close to the axis, joined by a short stub with a dot (no arrow). */
 const TH_PLAIN_FROM_AXIS = 15;
+/**
+ * Without a theme XMind 27 also stacks the sub-topics of a stop tightly (structures-xmind27.xmind, timeline.sided.horizontal.rtl,
+ * scaled to our sizes): the nearest underline about 25px from the stop's edge, the next ones 3px apart (box to box).
+ */
+const TH_PLAIN_CHILD_FIRST = 25;
+const TH_PLAIN_CHILD_GAP = 3;
 
 function timelineHOf(node: Node, plain = false): void {
   if (!node.kids.length) return;
@@ -743,13 +749,13 @@ function timelineHOf(node: Node, plain = false): void {
     const up = i % 2 === 0;
     k.side = up ? 'up' : 'down';
     k.stop = true;
-    let cursor = k.h / 2 + TH_CHILD_GAP;
+    let cursor = k.h / 2 + (plain ? TH_PLAIN_CHILD_FIRST : TH_CHILD_GAP);
     // above the axis the first child is the top one (Strukturen-Test.xmind), so the stack grows outward from the last one
     for (const c of up ? [...k.kids].reverse() : k.kids) {
       c.side = k.side;
       c.rx = TH_CHILD_DX + c.w / 2;
       c.ry = up ? -(cursor + c.ext.b) : cursor + c.ext.t;
-      cursor += c.ext.t + c.ext.b + TH_CHILD_GAP / 2;
+      cursor += c.ext.t + c.ext.b + (plain ? TH_PLAIN_CHILD_GAP : TH_CHILD_GAP / 2);
       grow(k.ext, c.rx - c.ext.l, c.rx + c.ext.r, c.ry - c.ext.t, c.ry + c.ext.b);
     }
     const x = Math.max(prev + TH_STEP, reach[k.side] + k.ext.l + TH_SAME_GAP);
