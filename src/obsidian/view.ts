@@ -500,6 +500,8 @@ export class MindMapView extends FileView {
 
   private applyViewport(): void {
     const { width, height } = this.canvasSize();
+    // status bar texts (topic count, zoom) must show even while the canvas has no size yet
+    this.updateCounts();
     if (!this.svg || width <= 0 || height <= 0) return;
     this.svg.setAttribute('viewBox', this.viewport.viewBox(width, height));
     // the dot grid lies on the map: it moves and zooms with it (24 map px apart)
@@ -531,8 +533,9 @@ export class MindMapView extends FileView {
     this.renderSidebarNow();
     const id = this.selection.primary;
     const placed = id ? this.layout?.topics.get(id) : undefined;
-    if (placed && !this.editor?.isOpen) {
-      const { width, height } = this.canvasSize();
+    const { width, height } = this.canvasSize();
+    // no reveal while the outline hides the canvas (0x0)
+    if (placed && !this.editor?.isOpen && !this.outlineOn && width > 0 && height > 0) {
       const before = `${this.viewport.x},${this.viewport.y}`;
       this.viewport.reveal(placed.rect, width, height);
       if (before !== `${this.viewport.x},${this.viewport.y}`) this.applyViewport();
@@ -541,6 +544,8 @@ export class MindMapView extends FileView {
 
   private onModelChange(_changed: string[]): void {
     this.modelVersion += 1;
+    // the active sheet may be gone (undo of "add sheet"): repoint before anything reads it
+    if (this.wb && !this.wb.sheets.some((s) => s.id === this.sheetId)) this.sheetId = this.wb.sheets[0]?.id ?? '';
     if (this.outlineOn) this.renderOutlineNow();
     if (this.save.markDirty()) this.scheduleAutosave();
     this.updateStatus();
@@ -548,7 +553,6 @@ export class MindMapView extends FileView {
     // Commands issued by toolbar / menus do not call requestRender themselves.
     queueMicrotask(() => {
       if (!this.wb || this.modelVersion === this.renderedVersion) return;
-      if (!this.wb.sheets.some((s) => s.id === this.sheetId)) this.sheetId = this.wb.sheets[0]?.id ?? '';
       this.renderTabs();
       this.relayout();
     });
@@ -652,10 +656,12 @@ export class MindMapView extends FileView {
 
   /** Switches between the map and the outline view of the current sheet. */
   toggleOutline(): void {
+    if (!this.wb) return;
     this.outlineOn = !this.outlineOn;
     this.canvas?.toggle(!this.outlineOn);
     this.outlineEl?.toggle(this.outlineOn);
     this.toolbar?.setPressed('outline', this.outlineOn);
+    this.updateTools();
     if (this.outlineOn) this.renderOutlineNow();
     else {
       this.modelVersion += 1; // the map was not laid out while hidden
@@ -684,6 +690,7 @@ export class MindMapView extends FileView {
         const cmd = id === sheet.rootTopic.id ? addChild(sid, id) : addSibling(sid, id);
         this.outlineFocus = cmd.topicId;
         this.exec(() => cmd);
+        this.outlineFocus = undefined; // not consumed when the command failed
       },
       select: (id) => this.selection.select(id),
     }, focus, caret);
@@ -898,7 +905,10 @@ export class MindMapView extends FileView {
     const tb = this.toolbar;
     if (!tb) return;
     const live = !!this.wb;
-    for (const id of ['child', 'sibling', 'relationship', 'boundary', 'summary', 'marker', 'note', 'link', 'structure', 'style', 'brainstorm', 'export', 'save', 'fit']) tb.setDisabled(id, !live);
+    // map-only tools need the canvas, which the outline hides
+    const onMap = live && !this.outlineOn;
+    for (const id of ['child', 'sibling', 'relationship', 'boundary', 'summary', 'marker', 'note', 'link', 'structure', 'style', 'brainstorm', 'export', 'fit']) tb.setDisabled(id, !onMap);
+    for (const id of ['save', 'gantt', 'outline']) tb.setDisabled(id, !live);
     tb.setDisabled('undo', !live || !this.stack?.canUndo());
     tb.setDisabled('redo', !live || !this.stack?.canRedo());
     tb.setPressed('brainstorm', !!this.brainstorm);
