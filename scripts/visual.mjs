@@ -129,7 +129,9 @@ function sheetTitles(file) {
   const z = unzipSync(readFileSync(file));
   if (z['content.json']) return JSON.parse(strFromU8(z['content.json'])).map((s) => s.title ?? '');
   const xml = strFromU8(z['content.xml']);
-  return [...xml.matchAll(/<sheet[^>]*>\s*<title>([^<]*)<\/title>/g)].map((m) => m[1]);
+  // one entry per <sheet>, so the index stays right for a sheet without a title
+  const unescape = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  return xml.split(/<sheet\b[^>]*>/).slice(1).map((chunk) => unescape(/^\s*<title>([^<]*)<\/title>/.exec(chunk)?.[1] ?? ''));
 }
 
 /** Share of pixels that differ clearly between two PNGs, measured in the browser (canvas). */

@@ -1,6 +1,6 @@
-// Writes test/suite/themes.xmind: the same small map once per look — no theme, every XMind 27 colour theme of the
-// picker (colourful and classic tab), every built-in preset of the plugin, a theme with a skeleton of its own, an XMind 8
-// style theme ("$none$" fills), hand-drawn lines, tapered branches and a map without branch colours.
+// Writes test/suite/themes.xmind: the same small map once per look — no theme, every built-in preset of the plugin (the
+// XMind 27 colour themes among them; the file as XMind itself saves it is saved-by-xmind27.xmind), a theme with a skeleton
+// of its own, an XMind 8 style theme ("$none$" fills), hand-drawn lines, tapered branches and a map without branch colours.
 // Usage: node scripts/suite/themes.mjs
 import { buildSync } from 'esbuild';
 import { mkdtempSync, rmSync } from 'node:fs';

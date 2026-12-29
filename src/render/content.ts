@@ -320,10 +320,10 @@ export function layoutContent(input: ContentInput, width: TextWidthFn): ContentL
       // and all subtopics get a rounded square. shortcut: derived from these samples, not from XMind's own rule.
       const round = role !== 'sub' && (style.shape === 'underline' || style.shape === 'doubleUnderline');
       markerSpecs.unshift({ x: 0, y: 0, size: Math.round(style.fontSize * (role !== 'sub' ? 1.05 : 0.8)), id: undefined, checkbox: { shape: round ? 'circle' : 'square', done: topic.task.status === 'done' } });
-    } else if (planned) {
-      // a planned task shows its priority as a "P2" badge (XMind 27; no badge without a priority)
-      if (planned.priority !== undefined) markerSpecs.unshift({ x: 0, y: 0, size: Math.round(style.fontSize * (role === 'central' ? 1.15 : 1.05)), id: undefined, priorityBadge: planned.priority });
-    } else if (topic.task?.progress !== undefined) markerSpecs.unshift({ x: 0, y: 0, size: ICON, id: undefined, progress: topic.task.progress });
+    } else if (planned?.priority !== undefined) {
+      // a planned task shows its priority as a "P2" badge (XMind 27)
+      markerSpecs.unshift({ x: 0, y: 0, size: Math.round(style.fontSize * (role === 'central' ? 1.15 : 1.05)), id: undefined, priorityBadge: planned.priority });
+    } else if (topic.task?.progress !== undefined && planned?.start === undefined) markerSpecs.unshift({ x: 0, y: 0, size: ICON, id: undefined, progress: topic.task.progress });
   }
   const inds = indicatorsOf(topic);
   const markersW = markerSpecs.length && input.markersAside === undefined ? markerSpecs.reduce((sum, m) => sum + m.size, 0) + (markerSpecs.length - 1) * 2 + GAP : 0;

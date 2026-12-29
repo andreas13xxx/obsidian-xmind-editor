@@ -94,7 +94,7 @@ export function ganttRows(root: Topic): GanttRow[] {
         id: t.id,
         title: t.title,
         depth,
-        summary: kids.some(isPlannedTask),
+        summary: kids.some((k) => plannedTaskOf(k)?.start !== undefined),
         first,
         last,
         days: p.days ?? Math.round((last - first) / DAY) + 1,

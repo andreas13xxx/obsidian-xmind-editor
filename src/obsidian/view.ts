@@ -358,6 +358,7 @@ export class MindMapView extends FileView {
     this.setSvgVisible(true);
     this.pendingFit = !keepView || !this.viewports.has(this.sheetId);
     this.renderTabs();
+    if (this.outlineOn) this.renderOutlineNow();
     this.relayout();
     this.updateTools();
     this.canvasFocusSoon();
@@ -665,12 +666,14 @@ export class MindMapView extends FileView {
     const active = host.ownerDocument.activeElement;
     const focus = this.outlineFocus ?? (active && host.contains(active) ? active.getAttribute('data-topic-id') ?? undefined : undefined);
     this.outlineFocus = undefined;
+    // a title committed on blur after a sheet switch must still go to the sheet it was shown for
+    const sid = this.sheetId;
     renderOutline(host, this.currentSheet(), {
-      rename: (id, title) => this.exec(() => rename(this.sheetId, id, title)),
-      fold: (id, folded) => this.exec(() => setFolded(this.sheetId, [id], folded)),
+      rename: (id, title) => this.exec(() => rename(sid, id, title)),
+      fold: (id, folded) => this.exec(() => setFolded(sid, [id], folded)),
       addAfter: (id) => {
         const sheet = this.currentSheet();
-        const cmd = id === sheet.rootTopic.id ? addChild(this.sheetId, id) : addSibling(this.sheetId, id);
+        const cmd = id === sheet.rootTopic.id ? addChild(sid, id) : addSibling(sid, id);
         this.outlineFocus = cmd.topicId;
         this.exec(() => cmd);
       },
@@ -926,6 +929,7 @@ export class MindMapView extends FileView {
     this.wb.activeSheetId = id;
     this.pendingFit = true;
     this.renderTabs();
+    if (this.outlineOn) this.renderOutlineNow();
     this.modelVersion += 1; // forces a relayout of the other sheet
     this.relayout();
     this.updateTools();

@@ -21,7 +21,7 @@ function build() {
     href: 'https://example.com',
     customWidth: 160,
   });
-  const rich = createTopic('Bold red', { titleSpans: [{ text: 'Bold ', style: { 'fo:font-weight': 'bold' } }, { text: 'red', style: { 'fo:color': '#ff0000' } }], task: { progress: 0.5, priority: 3, extra: {} } });
+  const rich = createTopic('Bold red', { titleSpans: [{ text: 'Bold ', style: { 'fo:font-weight': 'bold' } }, { text: 'red', style: { 'fo:color': '#ff0000' } }], task: { progress: 0.5, extra: {} } });
   const withImg = createTopic('Pic', { image: { src: 'xap:resources/a.png', extra: {} } });
   const folded = createTopic('Folded', { folded: true });
   folded.children.attached.push(createTopic('hidden'));

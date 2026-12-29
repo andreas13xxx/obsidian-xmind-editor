@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createTopic } from '../../src/model/types';
-import { isPlannedTask, plannedTaskOf } from '../../src/model/task';
+import { ganttRows, isPlannedTask, plannedTaskOf } from '../../src/model/task';
 
 const DAY = 86400000;
 // local midnight: XMind writes task times in the local time of the author
@@ -60,5 +60,13 @@ describe('Gantt chart', () => {
     const rows = ganttRows(root);
     expect(drawGantt(doc, rows).querySelectorAll('.mw-gantt-bar')).toHaveLength(3);
     expect(drawGantt(doc, rows, { collapsed: new Set(['P']) }).querySelectorAll('.mw-gantt-bar')).toHaveLength(1);
+  });
+
+  it('a parent is a summary row only when a sub-task has a start date', () => {
+    const noStart = createTopic('kid', { id: 'kid', task: { progress: 0.2, extra: {} } });
+    const parent = task('A', '2027-02-01', 3, 0, [noStart]);
+    expect(ganttRows(parent).map((r) => [r.id, r.summary])).toEqual([['A', false]]);
+    const withStart = task('B', '2027-02-01', 3, 0, [task('c', '2027-02-01', 2)]);
+    expect(ganttRows(withStart)[0]!.summary).toBe(true);
   });
 });

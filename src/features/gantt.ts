@@ -34,6 +34,9 @@ export class GanttModal extends Modal {
   }
 
   private render(): void {
+    // folding and zooming redraw the chart in place: keep where the user scrolled to
+    const old = this.contentEl.querySelector<HTMLElement>('.mw-gantt');
+    const keep = old ? { left: old.scrollLeft, top: old.scrollTop } : undefined;
     this.contentEl.empty();
     const rows = ganttRows(this.root);
     if (!rows.length) {
@@ -61,6 +64,10 @@ export class GanttModal extends Modal {
       this.render();
     });
     wrap.appendChild(svg);
+    if (keep) {
+      wrap.scrollLeft = keep.left;
+      wrap.scrollTop = keep.top;
+    }
   }
 
   override onClose(): void {
@@ -141,7 +148,8 @@ export function drawGantt(doc: Document, all: GanttRow[], opts: { col?: number; 
     svg.append(el(doc, 'text', { class: 'mw-gantt-td is-dim', x: 200, y: y + ROW / 2 + 4, 'text-anchor': 'middle' }, fmtDate.format(r.first)));
     svg.append(el(doc, 'text', { class: 'mw-gantt-td is-dim', x: 270, y: y + ROW / 2 + 4, 'text-anchor': 'middle' }, String(r.days)));
     const bx = x(r.first) + 1;
-    const bw = (r.days) * COL - 2;
+    // the bar covers the calendar days from the first to the last one; the table column shows the stored duration
+    const bw = (Math.round((r.last - r.first) / DAY) + 1) * COL - 2;
     const bh = ROW - 6;
     const g = el(doc, 'g', { class: `mw-gantt-bar${r.summary ? ' is-summary' : ''}`, 'data-task-id': r.id });
     g.append(el(doc, 'rect', { class: 'mw-gantt-bar-bg', x: bx, y: y + 3, width: bw, height: bh, rx: bh / 2 }));
