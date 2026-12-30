@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { addBoundary, addRelationship, addSummary, createCommandStack, findTopic, setExtendedStyle, setLegendVisible, setMapBackground, setNumbering, setObjectStyle, setTheme } from '../../src/model';
+import { addBoundary, addRelationship, addSummary, createCommandStack, findTopic, setExtendedStyle, setLegendVisible, setMapBackground, setNumbering, numberingTargets, setObjectStyle, setTheme } from '../../src/model';
 import { THEME_PRESETS } from '../../src/features/themes';
 import { expectUndoRedo, makeWorkbook, sheetOf } from './helpers';
 
 const S = 's1';
 
 describe('sidebar operations', () => {
+  it('finds nothing to number for a topic that has no list (so no empty undo entry is made)', () => {
+    const wb = makeWorkbook();
+    const sheet = sheetOf(wb);
+    expect(numberingTargets(sheet, ['a1'], false).map((t) => t.id)).toEqual(['a1']);
+    expect(numberingTargets(sheet, ['does-not-exist-as-attached'], false)).toEqual([]);
+  });
+
   it('numbers the selected topic only and removes it again', () => {
     const wb = makeWorkbook();
     const stack = createCommandStack(wb);

@@ -259,21 +259,24 @@ export function setTask(sheetId: string, topicId: string, task: Task | undefined
  * is numbered at once; without it only the given topics are. `undefined` removes the numbering. The central topic
  * has no siblings: numbering it numbers its main topics.
  */
-export function setNumbering(sheetId: string, topicIds: readonly string[], numbering: { format: string; tiered: boolean } | undefined, siblings = false): Command {
-  const targets = (sheet: Sheet): Topic[] => {
-    const out = new Set<Topic>();
-    for (const id of topicIds) {
-      if (id === sheet.rootTopic.id) {
-        sheet.rootTopic.children.attached.forEach((c) => out.add(c));
-        continue;
-      }
-      const parent = parentOf(sheet, id);
-      if (!parent || !parent.children.attached.some((c) => c.id === id)) continue;
-      if (siblings) parent.children.attached.forEach((c) => out.add(c));
-      else out.add(getTopic(sheet, id));
+/** The topics `setNumbering` changes: attached topics only (floating and detached topics have no list to number). */
+export function numberingTargets(sheet: Sheet, topicIds: readonly string[], siblings: boolean): Topic[] {
+  const out = new Set<Topic>();
+  for (const id of topicIds) {
+    if (id === sheet.rootTopic.id) {
+      sheet.rootTopic.children.attached.forEach((c) => out.add(c));
+      continue;
     }
-    return [...out];
-  };
+    const parent = parentOf(sheet, id);
+    if (!parent || !parent.children.attached.some((c) => c.id === id)) continue;
+    if (siblings) parent.children.attached.forEach((c) => out.add(c));
+    else out.add(getTopic(sheet, id));
+  }
+  return [...out];
+}
+
+export function setNumbering(sheetId: string, topicIds: readonly string[], numbering: { format: string; tiered: boolean } | undefined, siblings = false): Command {
+  const targets = (sheet: Sheet): Topic[] => numberingTargets(sheet, topicIds, siblings);
   return sheetEdit(
     'Set numbering',
     sheetId,

@@ -66,6 +66,7 @@ import {
   setCustomWidth,
   setObjectStyle,
   setNumbering,
+  numberingTargets,
   setTheme,
   setHref,
   setNote,
@@ -810,7 +811,8 @@ export class MindMapView extends FileView {
       },
       setNumbering: (format, tiered, siblings) => {
         const ids = this.targetIds();
-        if (ids.length) this.exec(() => setNumbering(this.sheetId, ids, format ? { format, tiered } : undefined, siblings));
+        // floating and detached topics have nothing to number: no empty entry on the undo stack
+        if (this.wb && numberingTargets(this.currentSheet(), ids, siblings).length) this.exec(() => setNumbering(this.sheetId, ids, format ? { format, tiered } : undefined, siblings));
       },
       setNumberingSiblings: (on) => {
         numberingSiblings = on;

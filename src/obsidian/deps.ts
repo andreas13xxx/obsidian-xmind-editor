@@ -42,6 +42,7 @@ export {
   setLegendVisible,
   setObjectStyle,
   setNumbering,
+  numberingTargets,
   setTheme,
   setStyleProps,
   setNote,
