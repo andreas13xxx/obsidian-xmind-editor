@@ -56,8 +56,11 @@ export interface InheritEntry {
 /** Where a popover sits: an element, or a point (context menu). A point gets a 1px anchor that lives only while the popover is placed. */
 export type PickerAnchor = HTMLElement | { x: number; y: number; doc: Document };
 
+const isPoint = (a: PickerAnchor): a is { x: number; y: number; doc: Document } => 'doc' in a && !('nodeType' in a);
+
 function withAnchor(a: PickerAnchor, open: (el: HTMLElement) => void): void {
-  if (a instanceof HTMLElement) {
+  // not `instanceof HTMLElement`: an element of a popout window belongs to another window and fails that test
+  if (!isPoint(a)) {
     open(a);
     return;
   }

@@ -385,8 +385,21 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
     const o = famSel.createEl('option', { text: f, attr: { value: f } });
     o.style.setProperty('font-family', f);
   }
+  const OWN = '\u0000own';
+  famSel.createEl('option', { text: t('sidebar.fontOther'), attr: { value: OWN } });
   famSel.value = m.fontFamily;
-  famSel.addEventListener('change', () => applyFn({ 'fo:font-family': famSel.value || null }));
+  famSel.addEventListener('change', () => {
+    if (famSel.value !== OWN) {
+      applyFn({ 'fo:font-family': famSel.value || null });
+      return;
+    }
+    // any other font name, or a list such as "Inter, sans-serif"
+    const own = fam.createEl('input', { attr: { type: 'text', value: m.fontFamily, spellcheck: 'false' } });
+    famSel.replaceWith(own);
+    own.focus();
+    own.select();
+    own.addEventListener('change', () => applyFn({ 'fo:font-family': own.value.trim() || null }));
+  });
   text.createDiv({ cls: 'mw-sidebar-note', text: t('sidebar.fontNote') });
   number(row(text, 'sidebar.fontSize'), m.fontSizePt, 'fo:font-size', 4, 200, 1);
   const styleRow = text.createDiv({ cls: 'mw-sidebar-row mw-sidebar-toggles' });

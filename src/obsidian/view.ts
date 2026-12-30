@@ -102,6 +102,11 @@ function branchIconPaths(form: string): string[] {
 let sidebarOpen = false;
 /** Dot grid behind the map (a view setting, not saved in the file). */
 let dotGrid = false;
+/** The numbering a topic shows in the sidebar: its own, or for the central topic the one of its main topics. */
+function numberingOf(topic: Topic, rootId: string): Topic['numbering'] {
+  return topic.numbering ?? (topic.id === rootId ? topic.children.attached.find((c) => c.numbering)?.numbering : undefined);
+}
+
 /** Whether a numbering chosen in the sidebar also goes to the siblings of the selected topic (kept while the view lives). */
 let numberingSiblings = true;
 /** Branch colours for "rainbow branches" when the theme brings none (colours of XMind's rainbow palette). */
@@ -150,7 +155,13 @@ export class MindMapView extends FileView {
   private sheetId = '';
   private modelVersion = 0;
   /** Puts back the real title of a topic whose edit is previewed (set while an inline edit is open). */
-  private restoreEditPreview: (() => void) | undefined;
+  /** Puts the title of the topic in the middle of an edit back / the typed text again (see startInlineEdit). */
+  private editPreview: { revert(): void; apply(): void } | undefined;
+  /** True while a layout only previews the text of an edit: no sidebar rebuild, no font download. */
+  private previewing = false;
+  /** The topic whose text sits under the inline editor (its own text is hidden while it is edited). */
+  private editingId: string | undefined;
+  private previewFrame: number | undefined;
   private renderedVersion = -1;
   private pendingFit = true;
   private objectSel?: ObjectSelection;
@@ -463,8 +474,11 @@ export class MindMapView extends FileView {
       this.applyInitialView();
       this.applyViewport();
       this.paintSelection();
-      this.renderSidebarNow();
-      this.loadFontsThenRelayout(svg);
+      if (this.editingId) svg.querySelector(`.mw-topic[data-topic-id="${CSS.escape(this.editingId)}"]`)?.classList.add('mw-editing');
+      if (!this.previewing) {
+        this.renderSidebarNow();
+        this.loadFontsThenRelayout(svg);
+      }
     } catch (e) {
       console.error('[map-weaver] render failed', e);
       this.renderFailed(e);
@@ -887,8 +901,9 @@ export class MindMapView extends FileView {
       fillPattern: String(own['fill-pattern'] ?? (st.fill === null ? 'none' : st.handDrawn ? 'solid-hand-drawn' : 'solid')),
       borderPattern: String(own['border-line-pattern'] ?? 'solid'),
       linePattern: String(own['line-pattern'] ?? (st.linePattern === 'dashed' ? 'dash' : st.linePattern === 'dotted' ? 'dot' : st.linePattern)),
-      numberingFormat: topic.numbering?.format ?? 'none',
-      numberingTiered: topic.numbering?.tiered === true,
+      // the central topic carries no numbering itself: it numbers its main topics, so the sidebar shows theirs
+      numberingFormat: numberingOf(topic, this.currentSheet().rootTopic.id)?.format ?? 'none',
+      numberingTiered: numberingOf(topic, this.currentSheet().rootTopic.id)?.tiered === true,
       numberingSiblings,
       gridColumns: ((head) => (head ? gridColumns(head) : undefined))(this.gridHeadOf(topic.id)),
       arrowEnd: st.arrowEnd.split('.').pop() ?? 'none',
@@ -1584,17 +1599,28 @@ export class MindMapView extends FileView {
     const topic = findTopic(this.currentSheet(), topicId);
     const originalTitle = topic?.title ?? '';
     let previewed = false;
+    let shown = originalTitle;
     const restoreTitle = (): void => {
       if (!previewed || !topic) return;
       previewed = false;
       topic.title = originalTitle;
       this.modelVersion += 1;
     };
-    this.restoreEditPreview = restoreTitle;
+    // serializing (save, conflict copy) reads the model: it must see the title of the topic, not the text being typed
+    this.editPreview = {
+      revert: () => {
+        if (previewed && topic) topic.title = originalTitle;
+      },
+      apply: () => {
+        if (previewed && topic) topic.title = shown;
+      },
+    };
+    this.editingId = topicId;
     // An empty title has no text to sit on (a new topic): a zero-width space gives it a line with the topic's own look.
     const EMPTY = '\u200b';
     if (topic && topic.title.trim() === '') {
       previewed = true;
+      shown = EMPTY;
       topic.title = EMPTY;
       this.relayout();
     }
@@ -1642,7 +1668,12 @@ export class MindMapView extends FileView {
     const { box, look } = measure();
     topicEl?.classList.add('mw-editing');
     const editingEl = (): Element | null | undefined => this.svg?.querySelector(`.mw-topic[data-topic-id="${CSS.escape(topicId)}"]`);
-    const stopEditing = (): void => editingEl()?.classList.remove('mw-editing');
+    const stopEditing = (): void => {
+      this.editingId = undefined;
+      if (this.previewFrame !== undefined) window.cancelAnimationFrame(this.previewFrame);
+      this.previewFrame = undefined;
+      editingEl()?.classList.remove('mw-editing');
+    };
     const handle: InlineEditorHandle = openInlineEditor({
       host: canvas,
       box,
@@ -1656,18 +1687,29 @@ export class MindMapView extends FileView {
             onInput: (text: string) => {
               if (this.editor !== handle || this.brainstorm) return;
               previewed = true;
-              topic.title = text === '' ? EMPTY : text;
-              this.relayout();
-              editingEl()?.classList.add('mw-editing');
-              const m = measure();
-              handle.place(m.box, m.look?.lineHeightPx);
+              shown = text === '' ? EMPTY : text;
+              topic.title = shown;
+              // one layout per frame, however fast the typing is
+              if (this.previewFrame !== undefined) return;
+              this.previewFrame = window.requestAnimationFrame(() => {
+                this.previewFrame = undefined;
+                if (this.editor !== handle) return;
+                this.previewing = true;
+                try {
+                  this.relayout();
+                } finally {
+                  this.previewing = false;
+                }
+                const m = measure();
+                handle.place(m.box, m.look?.lineHeightPx);
+              });
             },
           }
         : {}),
       onCommit: (text, followUp) => {
         stopEditing();
         restoreTitle();
-        if (this.editor === handle) this.restoreEditPreview = undefined;
+        if (this.editor === handle) this.editPreview = undefined;
         if (this.editor !== handle) return;
         this.editor = undefined;
         this.controller?.finishEdit(topicId, text, opts.isNew ? { isNew: true } : {});
@@ -1677,7 +1719,7 @@ export class MindMapView extends FileView {
       onCancel: () => {
         stopEditing();
         restoreTitle();
-        if (this.editor === handle) this.restoreEditPreview = undefined;
+        if (this.editor === handle) this.editPreview = undefined;
         if (this.editor !== handle) return;
         this.editor = undefined;
         this.controller?.finishEdit(topicId, null, opts.isNew ? { isNew: true } : {});
@@ -1753,12 +1795,20 @@ export class MindMapView extends FileView {
     return ok && !this.save.hasUnsavedChanges;
   }
 
+  /** The bytes of the workbook as it is saved: without the text that is being typed (it is not part of the map yet). */
+  private serialize(wb: Workbook): Uint8Array {
+    this.editPreview?.revert();
+    try {
+      return writeWorkbook(wb);
+    } finally {
+      this.editPreview?.apply();
+    }
+  }
+
   private async write(file: TFile, wb: Workbook): Promise<boolean> {
     let bytes: Uint8Array;
     try {
-      // a save in the middle of an edit must not write the unfinished text (the next keystroke previews it again)
-      this.restoreEditPreview?.();
-      bytes = writeWorkbook(wb);
+      bytes = this.serialize(wb);
     } catch (e) {
       console.error('[map-weaver] serializing failed', e);
       new Notice(t('notice.saveFailed', { name: file.basename, reason: errorMessage(e) }), 10_000);
@@ -1840,7 +1890,7 @@ export class MindMapView extends FileView {
     try {
       const folder = file.parent?.path ?? '';
       const path = normalizePath(uniqueCopyPath((p) => this.app.vault.getAbstractFileByPath(p) !== null, folder, `${file.basename} (conflict copy)`));
-      await this.app.vault.createBinary(path, toArrayBuffer(writeWorkbook(this.wb)));
+      await this.app.vault.createBinary(path, toArrayBuffer(this.serialize(this.wb)));
       new Notice(t('conflict.copySaved', { path }), 10_000);
     } catch (e) {
       console.error('[map-weaver] saving a copy failed', e);
