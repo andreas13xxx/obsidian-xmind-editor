@@ -1,8 +1,8 @@
 import { findSheet } from '../commands';
 import type { SheetCommand } from '../stack';
-import { getTopic, walk } from '../tree';
+import { getTopic, parentOf, walk } from '../tree';
 import type { Command } from '../commands';
-import type { Notes, Numbering, Sheet, StyleProps, Task, Topic, TopicImage, TitleSpan } from '../types';
+import type { Notes, Sheet, StyleProps, Task, Topic, TopicImage, TitleSpan } from '../types';
 import { sheetEdit, topicsEdit } from './util';
 
 // ---- rename ----
@@ -254,23 +254,30 @@ export function setTask(sheetId: string, topicId: string, task: Task | undefined
 }
 
 /**
- * Numbers the attached children of the given topics (XMind 27: each child carries the pattern itself,
- * `tiered` adds the parent's number, "1.2"). `undefined` removes the numbering.
+ * Numbers the given topics (XMind 27: each topic carries the pattern itself, `tiered` adds the parent's number,
+ * "1.2"). With `siblings` the other attached children of each topic's parent get the same numbering, so a whole list
+ * is numbered at once; without it only the given topics are. `undefined` removes the numbering. The central topic
+ * has no siblings to number among and is skipped.
  */
-export function setNumbering(sheetId: string, parentIds: readonly string[], numbering: { format: string; tiered: boolean } | undefined): Command {
+export function setNumbering(sheetId: string, topicIds: readonly string[], numbering: { format: string; tiered: boolean } | undefined, siblings = false): Command {
+  const targets = (sheet: Sheet): Topic[] => {
+    const out = new Set<Topic>();
+    for (const id of topicIds) {
+      const parent = parentOf(sheet, id);
+      if (!parent || !parent.children.attached.some((c) => c.id === id)) continue;
+      if (siblings) parent.children.attached.forEach((c) => out.add(c));
+      else out.add(getTopic(sheet, id));
+    }
+    return [...out];
+  };
   return sheetEdit(
     'Set numbering',
     sheetId,
-    (sheet) => parentIds.flatMap((id) => getTopic(sheet, id).children.attached.map((c) => ({ id: c.id, level: 'own' as const }))),
+    (sheet) => targets(sheet).map((t) => ({ id: t.id, level: 'own' as const })),
     (sheet) => {
-      for (const id of parentIds) {
-        for (const c of getTopic(sheet, id).children.attached) {
-          if (!numbering) delete c.numbering;
-          else {
-            const n: Numbering = { ...(c.numbering ?? { extra: {} }), format: numbering.format, tiered: numbering.tiered };
-            c.numbering = n;
-          }
-        }
+      for (const c of targets(sheet)) {
+        if (!numbering) delete c.numbering;
+        else c.numbering = { ...(c.numbering ?? { extra: {} }), format: numbering.format, tiered: numbering.tiered };
       }
     },
   );

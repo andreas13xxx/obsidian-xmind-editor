@@ -46,9 +46,11 @@ export interface SidebarModel {
   opacityPct: number;
   /** Only for the central topic: all topics of a level are equally wide. */
   alignByLevel: boolean | undefined;
-  /** Numbering pattern of the sub-topics ('none' when they are not numbered). */
+  /** Numbering pattern of the topic itself ('none' when it is not numbered). */
   numberingFormat: string;
   numberingTiered: boolean;
+  /** Whether a change of the numbering is applied to the sibling topics as well. */
+  numberingSiblings: boolean;
   /** Columns of a grid; undefined when the topic is not drawn as a grid. */
   gridColumns: number | undefined;
 }
@@ -178,7 +180,8 @@ export interface SidebarExtras {
   object: ObjectModel | undefined;
   applyObject(patch: StylePatch): void;
   theme: { current: string; options: ReadonlyArray<{ id: string; label: string }>; set(id: string): void };
-  setNumbering(format: string | undefined, tiered: boolean): void;
+  setNumbering(format: string | undefined, tiered: boolean, siblings: boolean): void;
+  setNumberingSiblings(on: boolean): void;
   /** Settings of the whole map, shown when nothing is selected. */
   map: {
     background: string | undefined;
@@ -465,16 +468,23 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   ss.addEventListener('change', () => h.setStructure(ss.value || undefined));
   if (m.gridColumns !== undefined) gridColumnsRow(st, m.gridColumns, (n) => h.setGridColumns(n));
 
-  // ---- numbering (of the sub-topics)
+  // ---- numbering (of the selected topics, optionally with their siblings)
   const nu = section('sidebar.numbering');
   const nf = row(nu, 'sidebar.numbering.format').createEl('select');
   for (const f of NUMBER_FORMATS) nf.createEl('option', { text: t(f.label), attr: { value: f.value } });
   nf.value = NUMBER_FORMATS.some((f) => f.value === m.numberingFormat) ? m.numberingFormat : 'none';
   const nt = row(nu, 'sidebar.numbering.tiered').createEl('input', { attr: { type: 'checkbox' } });
   nt.checked = m.numberingTiered;
-  const sendNumbering = (): void => x2.setNumbering(nf.value === 'none' ? undefined : nf.value, nt.checked);
+  const ns = row(nu, 'sidebar.numbering.siblings').createEl('input', { attr: { type: 'checkbox' } });
+  ns.checked = m.numberingSiblings;
+  const sendNumbering = (): void => x2.setNumbering(nf.value === 'none' ? undefined : nf.value, nt.checked, ns.checked);
   nf.addEventListener('change', sendNumbering);
   nt.addEventListener('change', sendNumbering);
+  ns.addEventListener('change', () => {
+    x2.setNumberingSiblings(ns.checked);
+    // switching it on numbers the siblings like the selected topic right away
+    if (ns.checked && nf.value !== 'none') sendNumbering();
+  });
 
   themeSection();
 }

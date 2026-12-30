@@ -6,14 +6,37 @@ import { expectUndoRedo, makeWorkbook, sheetOf } from './helpers';
 const S = 's1';
 
 describe('sidebar operations', () => {
-  it('numbers the children of a topic and removes it again', () => {
+  it('numbers the selected topic only and removes it again', () => {
     const wb = makeWorkbook();
     const stack = createCommandStack(wb);
-    expectUndoRedo(wb, setNumbering(S, ['a'], { format: 'numeral-arabic', tiered: true }), stack);
+    expectUndoRedo(wb, setNumbering(S, ['a1'], { format: 'numeral-arabic', tiered: true }), stack);
     expect(findTopic(sheetOf(wb), 'a1')!.numbering).toMatchObject({ format: 'numeral-arabic', tiered: true });
-    expect(findTopic(sheetOf(wb), 'a')!.numbering).toBeUndefined();
-    expectUndoRedo(wb, setNumbering(S, ['a'], undefined), stack);
     expect(findTopic(sheetOf(wb), 'a2')!.numbering).toBeUndefined();
+    expect(findTopic(sheetOf(wb), 'a')!.numbering).toBeUndefined();
+    expectUndoRedo(wb, setNumbering(S, ['a1'], undefined), stack);
+    expect(findTopic(sheetOf(wb), 'a1')!.numbering).toBeUndefined();
+  });
+
+  it('numbers the siblings too when asked, and each sibling can be formatted differently afterwards', () => {
+    const wb = makeWorkbook();
+    const stack = createCommandStack(wb);
+    expectUndoRedo(wb, setNumbering(S, ['a1'], { format: 'numeral-arabic', tiered: false }, true), stack);
+    expect(findTopic(sheetOf(wb), 'a1')!.numbering?.format).toBe('numeral-arabic');
+    expect(findTopic(sheetOf(wb), 'a2')!.numbering?.format).toBe('numeral-arabic');
+    expect(findTopic(sheetOf(wb), 'b1')!.numbering).toBeUndefined();
+    stack.execute(setNumbering(S, ['a2'], { format: 'numeral-roman', tiered: false }));
+    expect(findTopic(sheetOf(wb), 'a1')!.numbering?.format).toBe('numeral-arabic');
+    expect(findTopic(sheetOf(wb), 'a2')!.numbering?.format).toBe('numeral-roman');
+    expectUndoRedo(wb, setNumbering(S, ['a2'], undefined, true), stack);
+    expect(findTopic(sheetOf(wb), 'a1')!.numbering).toBeUndefined();
+  });
+
+  it('leaves the central topic alone', () => {
+    const wb = makeWorkbook();
+    const stack = createCommandStack(wb);
+    stack.execute(setNumbering(S, ['r'], { format: 'numeral-arabic', tiered: false }, true));
+    expect(findTopic(sheetOf(wb), 'r')!.numbering).toBeUndefined();
+    expect(findTopic(sheetOf(wb), 'a')!.numbering).toBeUndefined();
   });
 
   it('styles a boundary, a summary and a relationship', () => {

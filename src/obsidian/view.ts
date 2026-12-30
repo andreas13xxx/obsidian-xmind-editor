@@ -101,6 +101,8 @@ function branchIconPaths(form: string): string[] {
 let sidebarOpen = false;
 /** Dot grid behind the map (a view setting, not saved in the file). */
 let dotGrid = false;
+/** Whether a numbering chosen in the sidebar also goes to the siblings of the selected topic (kept while the view lives). */
+let numberingSiblings = true;
 /** Branch colours for "rainbow branches" when the theme brings none (colours of XMind's rainbow palette). */
 const RAINBOW = '#F9423A #F6A04D #F3D321 #00BC7B #486AFF #4D49BE';
 
@@ -794,9 +796,12 @@ export class MindMapView extends FileView {
           this.stageEl?.toggleClass('mw-dots', on);
         },
       },
-      setNumbering: (format, tiered) => {
+      setNumbering: (format, tiered, siblings) => {
         const ids = this.targetIds();
-        if (ids.length) this.exec(() => setNumbering(this.sheetId, ids, format ? { format, tiered } : undefined));
+        if (ids.length) this.exec(() => setNumbering(this.sheetId, ids, format ? { format, tiered } : undefined, siblings));
+      },
+      setNumberingSiblings: (on) => {
+        numberingSiblings = on;
       },
     });
   }
@@ -804,10 +809,6 @@ export class MindMapView extends FileView {
   private summaryTarget(id: string): { kind: 'summary'; ownerId: string; id: string } | undefined {
     const ownerId = this.layout?.summaries.find((s) => s.id === id)?.ownerId;
     return ownerId ? { kind: 'summary', ownerId, id } : undefined;
-  }
-
-  private childNumbering(topic: { children: { attached: Array<{ numbering?: { format?: string; tiered?: boolean } }> } }): { format?: string; tiered?: boolean } | undefined {
-    return topic.children.attached.find((c) => c.numbering?.format)?.numbering;
   }
 
   /** Style of the selected boundary, summary or relationship (own style over the theme's), for the sidebar. */
@@ -888,8 +889,9 @@ export class MindMapView extends FileView {
       fillPattern: String(own['fill-pattern'] ?? (st.fill === null ? 'none' : st.handDrawn ? 'solid-hand-drawn' : 'solid')),
       borderPattern: String(own['border-line-pattern'] ?? 'solid'),
       linePattern: String(own['line-pattern'] ?? (st.linePattern === 'dashed' ? 'dash' : st.linePattern === 'dotted' ? 'dot' : st.linePattern)),
-      numberingFormat: this.childNumbering(topic)?.format ?? 'none',
-      numberingTiered: this.childNumbering(topic)?.tiered === true,
+      numberingFormat: topic.numbering?.format ?? 'none',
+      numberingTiered: topic.numbering?.tiered === true,
+      numberingSiblings,
       gridColumns: ((head) => (head ? gridColumns(head) : undefined))(this.gridHeadOf(topic.id)),
       arrowEnd: st.arrowEnd.split('.').pop() ?? 'none',
       arrowBegin: st.arrowBegin.split('.').pop() ?? 'none',
