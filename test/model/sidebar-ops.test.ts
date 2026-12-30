@@ -31,12 +31,12 @@ describe('sidebar operations', () => {
     expect(findTopic(sheetOf(wb), 'a1')!.numbering).toBeUndefined();
   });
 
-  it('leaves the central topic alone', () => {
+  it('numbers the main topics when the central topic is selected', () => {
     const wb = makeWorkbook();
     const stack = createCommandStack(wb);
     stack.execute(setNumbering(S, ['r'], { format: 'numeral-arabic', tiered: false }, true));
     expect(findTopic(sheetOf(wb), 'r')!.numbering).toBeUndefined();
-    expect(findTopic(sheetOf(wb), 'a')!.numbering).toBeUndefined();
+    expect(findTopic(sheetOf(wb), 'a')!.numbering?.format).toBe('numeral-arabic');
   });
 
   it('styles a boundary, a summary and a relationship', () => {

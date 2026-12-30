@@ -257,12 +257,16 @@ export function setTask(sheetId: string, topicId: string, task: Task | undefined
  * Numbers the given topics (XMind 27: each topic carries the pattern itself, `tiered` adds the parent's number,
  * "1.2"). With `siblings` the other attached children of each topic's parent get the same numbering, so a whole list
  * is numbered at once; without it only the given topics are. `undefined` removes the numbering. The central topic
- * has no siblings to number among and is skipped.
+ * has no siblings: numbering it numbers its main topics.
  */
 export function setNumbering(sheetId: string, topicIds: readonly string[], numbering: { format: string; tiered: boolean } | undefined, siblings = false): Command {
   const targets = (sheet: Sheet): Topic[] => {
     const out = new Set<Topic>();
     for (const id of topicIds) {
+      if (id === sheet.rootTopic.id) {
+        sheet.rootTopic.children.attached.forEach((c) => out.add(c));
+        continue;
+      }
       const parent = parentOf(sheet, id);
       if (!parent || !parent.children.attached.some((c) => c.id === id)) continue;
       if (siblings) parent.children.attached.forEach((c) => out.add(c));
