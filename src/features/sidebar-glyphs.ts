@@ -76,3 +76,74 @@ export const OBJECT_GLYPHS: Record<string, Glyph> = {
   curved: ['M5 21C14 1 26 25 33 7', { d: 'M36 4L29 6L34 11z', fill: true }],
   straight: ['M5 21L33 7', { d: 'M36 5.5L29 6L32.5 11.5z', fill: true }],
 };
+
+// ---- structures: a small map of the kind, drawn from the id (the viewBox is 40x26)
+
+const box = (x: number, y: number, w = 8, h = 4): string => `M${x} ${y}h${w}v${h}h${-w}z`;
+
+const STRUCTURE_BASE: Record<string, Glyph> = {
+  map: [box(16, 11, 8, 4), 'M16 13h-3 M13 13L10 7 M13 13L10 19 M24 13h3 M27 13l3-6 M27 13l3 6', box(2, 5, 8, 3), box(2, 18, 8, 3), box(30, 5, 8, 3), box(30, 18, 8, 3)],
+  logic: [box(3, 11, 8, 4), 'M11 13h4 M15 6V20 M15 6h4 M15 13h4 M15 20h4', box(19, 4, 10, 4), box(19, 11, 10, 4), box(19, 18, 10, 4)],
+  org: [box(14, 3, 12, 4), 'M20 7v4 M9 11h22 M9 11v3 M31 11v3', box(4, 14, 10, 4), box(26, 14, 10, 4), box(15, 14, 10, 4), 'M20 11v3'],
+  tree: [box(4, 3, 12, 4), 'M7 7V22 M7 12h4 M7 18h4 M7 22h0', box(11, 10, 14, 4), box(11, 16, 14, 4), box(11, 22, 14, 3)],
+  treeEdge: [box(4, 3, 12, 4), 'M4 7V22 M4 12h5 M4 18h5', box(9, 10, 14, 4), box(9, 16, 14, 4)],
+  brace: [box(3, 11, 8, 4), 'M14 4q-3 0-3 4v3q0 2-2 2q2 0 2 2v3q0 4 3 4', box(19, 4, 12, 4), box(19, 11, 12, 4), box(19, 18, 12, 4)],
+  fishbone: ['M3 13h28', box(31, 10, 6, 6), 'M9 4l5 9 M9 22l5-9 M18 4l5 9 M18 22l5-9'],
+  timelineH: ['M2 13h36', 'M9 13v-4 M9 9h0', box(5, 3, 8, 4), 'M19 13v4', box(15, 19, 8, 4), 'M29 13v-4', box(25, 3, 8, 4)],
+  timelineHAxis: ['M2 13h36', box(3, 11, 7, 4), box(16, 11, 7, 4), box(29, 11, 7, 4), 'M6 11V6 M19 15v5 M32 11V6'],
+  timelineV: ['M20 2v22', box(4, 4, 11, 4), box(25, 11, 11, 4), box(4, 18, 11, 4), 'M15 6h5 M20 13h5 M15 20h5'],
+  matrix: ['M4 3h32v20H4z', { d: 'M4 3h32v6H4z', fill: true }, 'M4 16h32 M14 9v14 M25 9v14'],
+  grid: [box(3, 3, 10, 7), box(15, 3, 10, 7), box(27, 3, 10, 7), box(3, 14, 10, 7), box(15, 14, 10, 7), box(27, 14, 10, 7)],
+  treeTable: [box(3, 3, 10, 4), 'M5 7v11', 'M5 12h3', 'M5 18h3', box(8, 10, 8, 4), box(8, 16, 8, 4), 'M20 3h16v20H20z', 'M20 9h16 M20 15h16 M28 3v20'],
+};
+
+/** The picture for a structureClass id, and whether it is drawn mirrored (left/right, upwards). */
+export function structureGlyph(id: string): { glyph: Glyph; flipX: boolean; flipY: boolean } {
+  const s = id.toLowerCase();
+  let glyph: Glyph;
+  if (/\.horizontal\.(up|down)$/.test(s)) glyph = STRUCTURE_BASE.map!;
+  else if (s.includes('treetable')) glyph = STRUCTURE_BASE.treeTable!;
+  else if (s.includes('spreadsheet')) glyph = STRUCTURE_BASE.matrix!;
+  else if (s.includes('.grid')) glyph = STRUCTURE_BASE.grid!;
+  else if (s.includes('fishbone')) glyph = STRUCTURE_BASE.fishbone!;
+  else if (s.includes('timeline.horizontal') && !s.endsWith('.up') && !s.endsWith('.down')) glyph = STRUCTURE_BASE.timelineHAxis!;
+  else if (s.includes('timeline') && s.includes('horizontal')) glyph = STRUCTURE_BASE.timelineH!;
+  else if (s.includes('timeline')) glyph = STRUCTURE_BASE.timelineV!;
+  else if (s.includes('brace')) glyph = STRUCTURE_BASE.brace!;
+  else if (s.includes('org-chart')) glyph = STRUCTURE_BASE.org!;
+  else if (s.includes('logic')) glyph = STRUCTURE_BASE.logic!;
+  else if (s.includes('branch-aligned')) glyph = STRUCTURE_BASE.treeEdge!;
+  else if (s.includes('.tree.')) glyph = STRUCTURE_BASE.tree!;
+  else glyph = STRUCTURE_BASE.map!;
+  const flipX = /\.left\b|leftheaded|\.rtl\b/.test(s) && !s.includes('branch-aligned.right') ? true : s.includes('branch-aligned.right');
+  const flipY = /\.(up|btt)\b/.test(s) && !s.endsWith('.horizontal.up');
+  return { glyph, flipX: s.includes('fishbone') ? false : flipX, flipY };
+}
+
+/** Small drawing (viewBox 40x26). Strings are outlines, objects can be filled or dashed; `flip` mirrors it left to right. */
+export function glyphIcon(parent: HTMLElement, glyph: Glyph, flip = false, flipY = false): SVGElement {
+  const svg = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 40 26');
+  svg.setAttribute('width', '40');
+  svg.setAttribute('height', '26');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const g = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
+  if (flip || flipY) g.setAttribute('transform', `translate(${flip ? 40 : 0} ${flipY ? 26 : 0}) scale(${flip ? -1 : 1} ${flipY ? -1 : 1})`);
+  for (const part of glyph) {
+    const o = typeof part === 'string' ? { d: part } : part;
+    const p = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', o.d);
+    if ('fill' in o && o.fill) p.setAttribute('fill', 'currentColor');
+    if ('dash' in o && o.dash) p.setAttribute('stroke-dasharray', o.dash);
+    if ('width' in o && o.width) p.setAttribute('stroke-width', String(o.width));
+    g.appendChild(p);
+  }
+  svg.appendChild(g);
+  parent.appendChild(svg);
+  return svg;
+}
+

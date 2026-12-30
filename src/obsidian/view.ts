@@ -1,11 +1,12 @@
 import { FileView, Menu, Notice, TFile, normalizePath, setIcon } from 'obsidian';
 import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
-import { makeDraggable } from '../features/dom';
+import { css, makeDraggable } from '../features/dom';
+import { openStructurePicker } from '../features/structure-picker';
 import { openBrainstormUi } from '../features/brainstorm-ui';
 import type { BrainstormUiHandle } from '../features/brainstorm-ui';
 import { ConflictModal } from '../features/conflict-modal';
 import { openInlineEditor } from '../features/inline-editor';
-import type { InlineEditorHandle } from '../features/inline-editor';
+import type { InlineEditorHandle, InlineEditorOptions } from '../features/inline-editor';
 import { LinkPicker } from '../features/link-picker';
 import { openMarkerPicker } from '../features/marker-picker';
 import { NoteModal } from '../features/note-modal';
@@ -65,6 +66,7 @@ import {
   setCustomWidth,
   setObjectStyle,
   setNumbering,
+  numberingTargets,
   setTheme,
   setHref,
   setNote,
@@ -101,15 +103,17 @@ function branchIconPaths(form: string): string[] {
 let sidebarOpen = false;
 /** Dot grid behind the map (a view setting, not saved in the file). */
 let dotGrid = false;
+/** The numbering a topic shows in the sidebar: its own, or for the central topic the one of its main topics. */
+function numberingOf(topic: Topic, rootId: string): Topic['numbering'] {
+  return topic.numbering ?? (topic.id === rootId ? topic.children.attached.find((c) => c.numbering)?.numbering : undefined);
+}
+
+/** Whether a numbering chosen in the sidebar also goes to the siblings of the selected topic (kept while the view lives). */
+let numberingSiblings = true;
 /** Branch colours for "rainbow branches" when the theme brings none (colours of XMind's rainbow palette). */
 const RAINBOW = '#F9423A #F6A04D #F3D321 #00BC7B #486AFF #4D49BE';
 
 type ObjectSelection = { kind: 'relationship' | 'boundary' | 'summary'; id: string; ownerId?: string };
-
-/** Readable name of a structureClass id (the id itself when it is not one we know). */
-function structureLabel(id: string): string {
-  return SUPPORTED_STRUCTURES.find((s) => s.id === id)?.label ?? id;
-}
 
 /**
  * Editor view for .xmind files. Owns the workbook of one open file: loading, rendering,
@@ -151,6 +155,14 @@ export class MindMapView extends FileView {
   private layout?: LayoutResult;
   private sheetId = '';
   private modelVersion = 0;
+  /** Puts back the real title of a topic whose edit is previewed (set while an inline edit is open). */
+  /** Puts the title of the topic in the middle of an edit back / the typed text again (see startInlineEdit). */
+  private editPreview: { revert(): void; apply(): void } | undefined;
+  /** True while a layout only previews the text of an edit: no sidebar rebuild, no font download. */
+  private previewing = false;
+  /** The topic whose text sits under the inline editor (its own text is hidden while it is edited). */
+  private editingId: string | undefined;
+  private previewFrame: number | undefined;
   private renderedVersion = -1;
   private pendingFit = true;
   private objectSel?: ObjectSelection;
@@ -463,8 +475,11 @@ export class MindMapView extends FileView {
       this.applyInitialView();
       this.applyViewport();
       this.paintSelection();
-      this.renderSidebarNow();
-      this.loadFontsThenRelayout(svg);
+      if (this.editingId) svg.querySelector(`.mw-topic[data-topic-id="${CSS.escape(this.editingId)}"]`)?.classList.add('mw-editing');
+      if (!this.previewing) {
+        this.renderSidebarNow();
+        this.loadFontsThenRelayout(svg);
+      }
     } catch (e) {
       console.error('[map-weaver] render failed', e);
       this.renderFailed(e);
@@ -514,7 +529,7 @@ export class MindMapView extends FileView {
     this.svg.setAttribute('viewBox', this.viewport.viewBox(width, height));
     // the dot grid lies on the map: it moves and zooms with it (24 map px apart)
     const step = 24 * this.viewport.scale;
-    this.svg.setCssProps({ '--mw-dot-step': `${step}px`, '--mw-dot-x': `${-this.viewport.x * this.viewport.scale}px`, '--mw-dot-y': `${-this.viewport.y * this.viewport.scale}px` });
+    css(this.svg, { '--mw-dot-step': `${step}px`, '--mw-dot-x': `${-this.viewport.x * this.viewport.scale}px`, '--mw-dot-y': `${-this.viewport.y * this.viewport.scale}px` });
     this.viewports.set(this.sheetId, { x: this.viewport.x, y: this.viewport.y, scale: this.viewport.scale });
     this.updateCounts();
   }
@@ -591,7 +606,6 @@ export class MindMapView extends FileView {
       { sep: true },
       { id: 'undo', icon: 'undo-2', label: t('toolbar.undo'), onClick: run(CMD.undo) },
       { id: 'redo', icon: 'redo-2', label: t('toolbar.redo'), onClick: run(CMD.redo) },
-      { id: 'fit', icon: 'maximize', label: t('toolbar.fit'), onClick: () => this.fit() },
       { sep: true },
       { id: 'export', icon: 'download', label: t('toolbar.export'), onClick: (b) => this.openExportMenu(b) },
       { id: 'save', icon: 'save', label: t('toolbar.save'), onClick: () => void this.saveNow(true) },
@@ -711,7 +725,8 @@ export class MindMapView extends FileView {
 
   private renderSidebarNow(): void {
     const host = this.sidebarEl;
-    if (!host || !sidebarOpen) return;
+    // onOpen opens the sidebar before the file is loaded: there is no workbook to show yet
+    if (!host || !sidebarOpen || !this.wb) return;
     renderSidebar(host, this.sidebarModel(), SUPPORTED_STRUCTURES, {
       apply: (patch) => {
         const ids = this.targetIds();
@@ -794,9 +809,13 @@ export class MindMapView extends FileView {
           this.stageEl?.toggleClass('mw-dots', on);
         },
       },
-      setNumbering: (format, tiered) => {
+      setNumbering: (format, tiered, siblings) => {
         const ids = this.targetIds();
-        if (ids.length) this.exec(() => setNumbering(this.sheetId, ids, format ? { format, tiered } : undefined));
+        // floating and detached topics have nothing to number: no empty entry on the undo stack
+        if (this.wb && numberingTargets(this.currentSheet(), ids, siblings).length) this.exec(() => setNumbering(this.sheetId, ids, format ? { format, tiered } : undefined, siblings));
+      },
+      setNumberingSiblings: (on) => {
+        numberingSiblings = on;
       },
     });
   }
@@ -804,10 +823,6 @@ export class MindMapView extends FileView {
   private summaryTarget(id: string): { kind: 'summary'; ownerId: string; id: string } | undefined {
     const ownerId = this.layout?.summaries.find((s) => s.id === id)?.ownerId;
     return ownerId ? { kind: 'summary', ownerId, id } : undefined;
-  }
-
-  private childNumbering(topic: { children: { attached: Array<{ numbering?: { format?: string; tiered?: boolean } }> } }): { format?: string; tiered?: boolean } | undefined {
-    return topic.children.attached.find((c) => c.numbering?.format)?.numbering;
   }
 
   /** Style of the selected boundary, summary or relationship (own style over the theme's), for the sidebar. */
@@ -888,8 +903,10 @@ export class MindMapView extends FileView {
       fillPattern: String(own['fill-pattern'] ?? (st.fill === null ? 'none' : st.handDrawn ? 'solid-hand-drawn' : 'solid')),
       borderPattern: String(own['border-line-pattern'] ?? 'solid'),
       linePattern: String(own['line-pattern'] ?? (st.linePattern === 'dashed' ? 'dash' : st.linePattern === 'dotted' ? 'dot' : st.linePattern)),
-      numberingFormat: this.childNumbering(topic)?.format ?? 'none',
-      numberingTiered: this.childNumbering(topic)?.tiered === true,
+      // the central topic carries no numbering itself: it numbers its main topics, so the sidebar shows theirs
+      numberingFormat: numberingOf(topic, this.currentSheet().rootTopic.id)?.format ?? 'none',
+      numberingTiered: numberingOf(topic, this.currentSheet().rootTopic.id)?.tiered === true,
+      numberingSiblings,
       gridColumns: ((head) => (head ? gridColumns(head) : undefined))(this.gridHeadOf(topic.id)),
       arrowEnd: st.arrowEnd.split('.').pop() ?? 'none',
       arrowBegin: st.arrowBegin.split('.').pop() ?? 'none',
@@ -927,7 +944,7 @@ export class MindMapView extends FileView {
     const live = !!this.wb;
     // map-only tools need the canvas, which the outline hides
     const onMap = live && !this.outlineOn;
-    for (const id of ['child', 'sibling', 'relationship', 'boundary', 'summary', 'marker', 'note', 'link', 'structure', 'style', 'brainstorm', 'export', 'fit']) tb.setDisabled(id, !onMap);
+    for (const id of ['child', 'sibling', 'relationship', 'boundary', 'summary', 'marker', 'note', 'link', 'structure', 'style', 'brainstorm', 'export']) tb.setDisabled(id, !onMap);
     for (const id of ['save', 'gantt', 'outline']) tb.setDisabled(id, !live);
     tb.setDisabled('undo', !live || !this.stack?.canUndo());
     tb.setDisabled('redo', !live || !this.stack?.canRedo());
@@ -1051,17 +1068,21 @@ export class MindMapView extends FileView {
     });
   }
 
-  private openStructureMenu(anchor: HTMLElement | undefined, at?: { x: number; y: number }): void {
+  private openStructureMenu(anchorEl: HTMLElement | undefined, at?: { x: number; y: number }): void {
     if (!this.wb) return;
     const ids = this.targetIds();
     const first = ids[0] ? findTopic(this.currentSheet(), ids[0]) : undefined;
     const current = first?.structureClass;
-    const menu = new Menu();
-    menu.addItem((i) => i.setTitle(`${t('menu.inheritStructure')} (${structureLabel(effectiveStructure(this.currentSheet(), ids[0] ?? ''))})`).setChecked(!current).onClick(() => this.exec(() => setStructure(this.sheetId, ids, undefined))));
-    for (const s of SUPPORTED_STRUCTURES) {
-      menu.addItem((i) => i.setTitle(s.label).setChecked(current === s.id).onClick(() => this.exec(() => setStructure(this.sheetId, ids, s.id))));
-    }
-    this.showMenu(menu, anchor, at);
+    const anchor = anchorEl ?? (at ? { x: at.x, y: at.y, doc: activeDocument } : undefined);
+    if (!anchor) return;
+    const effective = effectiveStructure(this.currentSheet(), ids[0] ?? '');
+    openStructurePicker({
+      anchor,
+      structures: SUPPORTED_STRUCTURES,
+      current: effective,
+      inherit: { id: effective, text: t('menu.inheritStructure'), active: !current, onPick: () => this.exec(() => setStructure(this.sheetId, ids, undefined)) },
+      onPick: (id) => this.exec(() => setStructure(this.sheetId, ids, id)),
+    });
   }
 
   private showMenu(menu: Menu, anchor: HTMLElement | undefined, at?: { x: number; y: number }): void {
@@ -1571,27 +1592,126 @@ export class MindMapView extends FileView {
   // ---------------------------------------------------------------- inline editing, note, link
 
   private startInlineEdit(topicId: string, opts: { initialText?: string; selectAll?: boolean; isNew?: boolean }): void {
-    const placed = this.layout?.topics.get(topicId);
     const canvas = this.canvas;
     const wb = this.wb;
-    if (!placed || !canvas || !wb || this.brainstorm) return;
+    if (!this.layout?.topics.get(topicId) || !canvas || !wb || this.brainstorm) return;
     this.editor?.close();
+    // While typing, the topic is laid out with the new text so that it grows. The model keeps its title until the edit
+    // ends (undo stack and autosave only see the final text), so the title is put back before the edit is finished.
+    const topic = findTopic(this.currentSheet(), topicId);
+    const originalTitle = topic?.title ?? '';
+    let previewed = false;
+    let shown = originalTitle;
+    const restoreTitle = (): void => {
+      if (!previewed || !topic) return;
+      previewed = false;
+      topic.title = originalTitle;
+      this.modelVersion += 1;
+    };
+    // serializing (save, conflict copy) reads the model: it must see the title of the topic, not the text being typed
+    this.editPreview = {
+      revert: () => {
+        if (previewed && topic) topic.title = originalTitle;
+      },
+      apply: () => {
+        if (previewed && topic) topic.title = shown;
+      },
+    };
+    this.editingId = topicId;
+    // An empty title has no text to sit on (a new topic): a zero-width space gives it a line with the topic's own look.
+    const EMPTY = '\u200b';
+    if (topic && topic.title.trim() === '') {
+      previewed = true;
+      shown = EMPTY;
+      topic.title = EMPTY;
+      this.relayout();
+    }
+    const placed = this.layout?.topics.get(topicId);
+    if (!placed) {
+      restoreTitle();
+      return;
+    }
     const { width, height } = this.canvasSize();
     this.viewport.reveal(placed.rect, width, height, 60);
     this.applyViewport();
     const p = this.viewport.toScreen(placed.rect.x, placed.rect.y);
     const scale = this.viewport.scale;
-    const textEl = this.svg?.querySelector(`.mw-topic[data-topic-id="${CSS.escape(topicId)}"] text`);
-    const fontPx = textEl ? parseFloat(getComputedStyle(textEl).fontSize || '14') * scale : 14 * scale;
-    const topic = findTopic(this.currentSheet(), topicId);
+    const topicEl = this.svg?.querySelector(`.mw-topic[data-topic-id="${CSS.escape(topicId)}"]`);
+    const textEls = Array.from(topicEl?.querySelectorAll('.mw-text') ?? []);
+    const textEl = textEls[0];
+    const fontPx = textEl ? parseFloat(getComputedStyle(textEl.querySelector('tspan') ?? textEl).fontSize || '14') * scale : 14 * scale;
+    const measure = (): { box: { left: number; top: number; width: number; height: number }; look?: InlineEditorOptions['look'] } => {
+      const tEl = this.svg?.querySelector(`.mw-topic[data-topic-id="${CSS.escape(topicId)}"]`);
+      const tEls = Array.from(tEl?.querySelectorAll('.mw-text') ?? []);
+      const first = tEls[0];
+      const cr = canvas.getBoundingClientRect();
+      if (!first) return { box: { left: p.x, top: p.y, width: placed.rect.width * scale, height: placed.rect.height * scale } };
+      const rects = tEls.map((e) => e.getBoundingClientRect());
+      const l = Math.min(...rects.map((r) => r.left));
+      const tp = Math.min(...rects.map((r) => r.top));
+      const r = Math.max(...rects.map((x) => x.right));
+      const bt = Math.max(...rects.map((x) => x.bottom));
+      const box = { left: l - cr.left, top: tp - cr.top, width: r - l, height: bt - tp };
+      const cs = getComputedStyle(first.querySelector('tspan') ?? first);
+      const anchor = first.getAttribute('text-anchor');
+      return {
+        box,
+        look: {
+          fontFamily: cs.fontFamily,
+          fontWeight: cs.fontWeight,
+          fontStyle: cs.fontStyle,
+          color: cs.fill && cs.fill !== 'none' ? cs.fill : cs.color,
+          align: anchor === 'middle' ? 'center' : anchor === 'end' ? 'right' : 'left',
+          lineHeightPx: Math.max(1, box.height / tEls.length),
+          decoration: cs.textDecorationLine && cs.textDecorationLine !== 'none' ? cs.textDecorationLine : 'none',
+        },
+      };
+    };
+    const { box, look } = measure();
+    topicEl?.classList.add('mw-editing');
+    const editingEl = (): Element | null | undefined => this.svg?.querySelector(`.mw-topic[data-topic-id="${CSS.escape(topicId)}"]`);
+    const stopEditing = (): void => {
+      this.editingId = undefined;
+      if (this.previewFrame !== undefined) window.cancelAnimationFrame(this.previewFrame);
+      this.previewFrame = undefined;
+      editingEl()?.classList.remove('mw-editing');
+    };
     const handle: InlineEditorHandle = openInlineEditor({
       host: canvas,
-      box: { left: p.x, top: p.y, width: placed.rect.width * scale, height: placed.rect.height * scale },
-      text: topic?.title ?? '',
+      box,
+      text: originalTitle,
+      ...(look ? { look } : {}),
       ...(opts.initialText !== undefined ? { initialText: opts.initialText } : {}),
       ...(opts.selectAll !== undefined ? { selectAll: opts.selectAll } : {}),
       fontSizePx: Number.isFinite(fontPx) ? fontPx : 14 * scale,
+      ...(look && topic
+        ? {
+            onInput: (text: string) => {
+              if (this.editor !== handle || this.brainstorm) return;
+              previewed = true;
+              shown = text === '' ? EMPTY : text;
+              topic.title = shown;
+              // one layout per frame, however fast the typing is
+              if (this.previewFrame !== undefined) return;
+              this.previewFrame = window.requestAnimationFrame(() => {
+                this.previewFrame = undefined;
+                if (this.editor !== handle) return;
+                this.previewing = true;
+                try {
+                  this.relayout();
+                } finally {
+                  this.previewing = false;
+                }
+                const m = measure();
+                handle.place(m.box, m.look?.lineHeightPx);
+              });
+            },
+          }
+        : {}),
       onCommit: (text, followUp) => {
+        stopEditing();
+        restoreTitle();
+        if (this.editor === handle) this.editPreview = undefined;
         if (this.editor !== handle) return;
         this.editor = undefined;
         this.controller?.finishEdit(topicId, text, opts.isNew ? { isNew: true } : {});
@@ -1599,6 +1719,9 @@ export class MindMapView extends FileView {
         if (followUp === 'child') this.controller?.run(CMD.addChild);
       },
       onCancel: () => {
+        stopEditing();
+        restoreTitle();
+        if (this.editor === handle) this.editPreview = undefined;
         if (this.editor !== handle) return;
         this.editor = undefined;
         this.controller?.finishEdit(topicId, null, opts.isNew ? { isNew: true } : {});
@@ -1625,7 +1748,10 @@ export class MindMapView extends FileView {
   }
 
   private canvasFocusSoon(): void {
-    window.setTimeout(() => this.canvas?.focus({ preventScroll: true }), 0);
+    // a follow-up edit (Tab adds a child and edits it) must keep the focus it already has
+    window.setTimeout(() => {
+      if (!this.editor?.isOpen) this.canvas?.focus({ preventScroll: true });
+    }, 0);
   }
 
   // ---------------------------------------------------------------- saving
@@ -1671,10 +1797,20 @@ export class MindMapView extends FileView {
     return ok && !this.save.hasUnsavedChanges;
   }
 
+  /** The bytes of the workbook as it is saved: without the text that is being typed (it is not part of the map yet). */
+  private serialize(wb: Workbook): Uint8Array {
+    this.editPreview?.revert();
+    try {
+      return writeWorkbook(wb);
+    } finally {
+      this.editPreview?.apply();
+    }
+  }
+
   private async write(file: TFile, wb: Workbook): Promise<boolean> {
     let bytes: Uint8Array;
     try {
-      bytes = writeWorkbook(wb);
+      bytes = this.serialize(wb);
     } catch (e) {
       console.error('[map-weaver] serializing failed', e);
       new Notice(t('notice.saveFailed', { name: file.basename, reason: errorMessage(e) }), 10_000);
@@ -1756,7 +1892,7 @@ export class MindMapView extends FileView {
     try {
       const folder = file.parent?.path ?? '';
       const path = normalizePath(uniqueCopyPath((p) => this.app.vault.getAbstractFileByPath(p) !== null, folder, `${file.basename} (conflict copy)`));
-      await this.app.vault.createBinary(path, toArrayBuffer(writeWorkbook(this.wb)));
+      await this.app.vault.createBinary(path, toArrayBuffer(this.serialize(this.wb)));
       new Notice(t('conflict.copySaved', { path }), 10_000);
     } catch (e) {
       console.error('[map-weaver] saving a copy failed', e);

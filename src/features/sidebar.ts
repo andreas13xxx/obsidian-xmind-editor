@@ -3,10 +3,11 @@ import { t } from '../i18n';
 import type { StringKey } from '../i18n';
 import type { StylePatch } from './style-menu';
 import { makeDraggable, openPopover, reposition } from './dom';
-import { arrowGlyph, FILL_GLYPHS, OBJECT_GLYPHS, PATTERN_GLYPHS, SHAPE_GLYPHS } from './sidebar-glyphs';
+import { pickerStructure, structureName, variantName } from '../i18n/structures';
+import { openTypeList, openVariantList, structureGroups, structurePickOption, structureTypeOf } from './structure-picker';
+import { arrowGlyph, FILL_GLYPHS, OBJECT_GLYPHS, PATTERN_GLYPHS, SHAPE_GLYPHS, glyphIcon } from './sidebar-glyphs';
 import type { Glyph } from './sidebar-glyphs';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** What the sidebar shows for the selected topic. Colours are #rrggbb, widths and sizes in pt. */
 export interface SidebarModel {
@@ -46,9 +47,11 @@ export interface SidebarModel {
   opacityPct: number;
   /** Only for the central topic: all topics of a level are equally wide. */
   alignByLevel: boolean | undefined;
-  /** Numbering pattern of the sub-topics ('none' when they are not numbered). */
+  /** Numbering pattern of the topic itself ('none' when it is not numbered). */
   numberingFormat: string;
   numberingTiered: boolean;
+  /** Whether a change of the numbering is applied to the sibling topics as well. */
+  numberingSiblings: boolean;
   /** Columns of a grid; undefined when the topic is not drawn as a grid. */
   gridColumns: number | undefined;
 }
@@ -117,46 +120,46 @@ export const BRANCH_FORMS: ReadonlyArray<{ value: string; label: StringKey }> = 
   { value: 'curve', label: 'sidebar.line.curve' },
 ];
 
-/** Small drawing (viewBox 40x26). Strings are outlines, objects can be filled or dashed; `flip` mirrors it left to right. */
-function glyphIcon(parent: HTMLElement, glyph: Glyph, flip = false): SVGElement {
-  const svg = activeDocument.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 40 26');
-  svg.setAttribute('width', '40');
-  svg.setAttribute('height', '26');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.6');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  const g = activeDocument.createElementNS(SVG_NS, 'g');
-  if (flip) g.setAttribute('transform', 'translate(40 0) scale(-1 1)');
-  for (const part of glyph) {
-    const o = typeof part === 'string' ? { d: part } : part;
-    const p = activeDocument.createElementNS(SVG_NS, 'path');
-    p.setAttribute('d', o.d);
-    if ('fill' in o && o.fill) p.setAttribute('fill', 'currentColor');
-    if ('dash' in o && o.dash) p.setAttribute('stroke-dasharray', o.dash);
-    if ('width' in o && o.width) p.setAttribute('stroke-width', String(o.width));
-    g.appendChild(p);
-  }
-  svg.appendChild(g);
-  parent.appendChild(svg);
-  return svg;
-}
-
 /** One entry of a picker: the drawing and the name (shown as tooltip). */
 interface PickOption {
   value: string;
   label: StringKey;
   glyph: Glyph;
   flip?: boolean;
+  flipY?: boolean;
+  /** Shown as it is (a name that has no translation, such as a structure of the file). */
+  text?: string;
 }
 
 const pickOptions = (values: ReadonlyArray<{ value: string; label: StringKey }>, glyphs: Record<string, Glyph>, flip = false): PickOption[] =>
   values.map((v) => ({ ...v, glyph: glyphs[v.value] ?? [], flip }));
 
 /** Fonts offered next to the one from the file. */
-const COMMON_FONTS = ['NeverMind', 'sans-serif', 'serif', 'monospace'];
+const FONT_CANDIDATES = [
+  'NeverMind', 'Arial', 'Arial Black', 'Arial Narrow', 'Avenir', 'Avenir Next', 'Baskerville', 'Bradley Hand', 'Calibri', 'Cambria', 'Candara', 'Century Gothic',
+  'Comic Sans MS', 'Consolas', 'Constantia', 'Copperplate', 'Courier', 'Courier New', 'Didot', 'Futura', 'Garamond', 'Geneva', 'Georgia', 'Gill Sans', 'Helvetica',
+  'Helvetica Neue', 'Hoefler Text', 'Impact', 'Inter', 'Lucida Grande', 'Lucida Sans', 'Menlo', 'Monaco', 'Noto Sans', 'Noto Serif', 'Open Sans', 'Optima', 'Palatino',
+  'Papyrus', 'Roboto', 'Rockwell', 'SF Pro', 'Segoe UI', 'Source Sans Pro', 'Tahoma', 'Times', 'Times New Roman', 'Trebuchet MS', 'Ubuntu', 'Verdana', 'Zapfino',
+  'Songti SC', 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', 'SimSun', 'Meiryo',
+];
+const GENERIC_FONTS = ['sans-serif', 'serif', 'monospace', 'cursive'];
+let installedFonts: string[] | undefined;
+
+/** The fonts of the candidate list that this computer has (a font that is missing draws like the fallback, which gives it away). */
+function availableFonts(): string[] {
+  if (installedFonts) return installedFonts;
+  const ctx = activeDocument.createElement('canvas').getContext('2d');
+  if (!ctx) return (installedFonts = [...GENERIC_FONTS]);
+  const sample = 'mmmmmmmmmmlli1WwQqjg あ字';
+  const width = (font: string): number => {
+    ctx.font = `72px ${font}`;
+    return ctx.measureText(sample).width;
+  };
+  const base = ['monospace', 'sans-serif', 'serif'].map((b) => [b, width(b)] as const);
+  const has = (f: string): boolean => base.some(([b, w]) => width(`"${f}", ${b}`) !== w);
+  installedFonts = [...FONT_CANDIDATES.filter((f) => f === 'NeverMind' || has(f)).sort((a, b) => a.localeCompare(b)), ...GENERIC_FONTS];
+  return installedFonts;
+}
 
 /**
  * Format sidebar (like the one of XMind). Rebuilt as a whole on every change of selection or model: it has few
@@ -178,7 +181,8 @@ export interface SidebarExtras {
   object: ObjectModel | undefined;
   applyObject(patch: StylePatch): void;
   theme: { current: string; options: ReadonlyArray<{ id: string; label: string }>; set(id: string): void };
-  setNumbering(format: string | undefined, tiered: boolean): void;
+  setNumbering(format: string | undefined, tiered: boolean, siblings: boolean): void;
+  setNumberingSiblings(on: boolean): void;
   /** Settings of the whole map, shown when nothing is selected. */
   map: {
     background: string | undefined;
@@ -295,15 +299,15 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   const pickRow = (parent: HTMLElement, label: StringKey, options: ReadonlyArray<PickOption>, value: string, onPick: (value: string) => void): void => {
     const cols = options.length > 8 ? 4 : 2;
     const current = options.find((o) => o.value.toLowerCase() === value.toLowerCase()) ?? options[0]!;
-    const pick = row(parent, label).createEl('button', { cls: 'mw-branch-pick', attr: { type: 'button', 'aria-haspopup': 'true', title: t(current.label) } });
-    glyphIcon(pick, current.glyph, current.flip);
+    const pick = row(parent, label).createEl('button', { cls: 'mw-branch-pick', attr: { type: 'button', 'aria-haspopup': 'true', title: current.text ?? t(current.label) } });
+    glyphIcon(pick, current.glyph, current.flip, current.flipY);
     setIcon(pick.createSpan({ cls: 'mw-branch-chevron' }), 'chevron-down');
     pick.addEventListener('click', () => {
       const { el, close } = openPopover(pick, `mw-branch-menu${cols > 2 ? ' mw-pick-wide' : ''}`);
       for (const o of options) {
-        const b = el.createEl('button', { cls: 'mw-branch-option', attr: { type: 'button', 'aria-label': t(o.label), title: t(o.label), 'aria-pressed': String(o === current) } });
+        const b = el.createEl('button', { cls: 'mw-branch-option', attr: { type: 'button', 'aria-label': o.text ?? t(o.label), title: o.text ?? t(o.label), 'aria-pressed': String(o === current) } });
         b.toggleClass('is-active', o === current);
-        glyphIcon(b, o.glyph, o.flip);
+        glyphIcon(b, o.glyph, o.flip, o.flipY);
         b.addEventListener('click', () => {
           onPick(o.value);
           close();
@@ -374,12 +378,28 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   // ---- text
   const text = section('sidebar.text');
   const fam = row(text, 'sidebar.font');
-  const fonts = [...new Set([m.fontFamily, ...COMMON_FONTS])];
-  const listId = `mw-fonts-${Math.random().toString(36).slice(2, 8)}`;
-  const famInput = fam.createEl('input', { attr: { type: 'text', value: m.fontFamily, list: listId, spellcheck: 'false' } });
-  const dl = fam.createEl('datalist', { attr: { id: listId } });
-  for (const f of fonts) dl.createEl('option', { attr: { value: f } });
-  famInput.addEventListener('change', () => applyFn({ 'fo:font-family': famInput.value.trim() || null }));
+  // a list that shows every font (a text field with a datalist only offers the ones that match what is typed)
+  const fonts = [...new Set([m.fontFamily, ...availableFonts()])];
+  const famSel = fam.createEl('select');
+  for (const f of fonts) {
+    const o = famSel.createEl('option', { text: f, attr: { value: f } });
+    o.style.setProperty('font-family', f);
+  }
+  const OWN = '\u0000own';
+  famSel.createEl('option', { text: t('sidebar.fontOther'), attr: { value: OWN } });
+  famSel.value = m.fontFamily;
+  famSel.addEventListener('change', () => {
+    if (famSel.value !== OWN) {
+      applyFn({ 'fo:font-family': famSel.value || null });
+      return;
+    }
+    // any other font name, or a list such as "Inter, sans-serif"
+    const own = fam.createEl('input', { attr: { type: 'text', value: m.fontFamily, spellcheck: 'false' } });
+    famSel.replaceWith(own);
+    own.focus();
+    own.select();
+    own.addEventListener('change', () => applyFn({ 'fo:font-family': own.value.trim() || null }));
+  });
   text.createDiv({ cls: 'mw-sidebar-note', text: t('sidebar.fontNote') });
   number(row(text, 'sidebar.fontSize'), m.fontSizePt, 'fo:font-size', 4, 200, 1);
   const styleRow = text.createDiv({ cls: 'mw-sidebar-row mw-sidebar-toggles' });
@@ -416,7 +436,7 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
   pickChoice(shape, 'sidebar.fillPattern', pickOptions(FILL_PATTERNS, FILL_GLYPHS), m.fillPattern, 'fill-pattern');
   const fillRow = row(shape, 'style.fillColor');
   color(fillRow, m.fill ?? '#ffffff', 'svg:fill', true);
-  const noFill = fillRow.createEl('button', { text: t('sidebar.noFill'), attr: { type: 'button', 'aria-pressed': String(m.fill === null) } });
+  const noFill = fillRow.createEl('button', { cls: 'mw-nofill', text: t('sidebar.noFill'), attr: { type: 'button', 'aria-pressed': String(m.fill === null) } });
   noFill.toggleClass('is-active', m.fill === null);
   noFill.addEventListener('click', () => applyFn({ 'fill-pattern': m.fill === null ? null : 'none' }));
   color(row(shape, 'sidebar.border'), m.borderColor ?? '#000000', 'border-line-color', true);
@@ -457,24 +477,46 @@ export function renderSidebar(host: HTMLElement, m: SidebarModel | undefined, st
 
   // ---- structure
   const st = section('sidebar.structure');
-  const ss = row(st, 'sidebar.structure').createEl('select');
-  const inheritedLabel = structures.find((s) => s.id === m.effectiveStructure)?.label ?? m.effectiveStructure;
-  ss.createEl('option', { text: `${t('menu.inheritStructure')} (${inheritedLabel})`, attr: { value: '' } });
-  for (const s of structures) ss.createEl('option', { text: s.label, attr: { value: s.id } });
-  ss.value = m.structure ?? '';
-  ss.addEventListener('change', () => h.setStructure(ss.value || undefined));
+  const shown = pickerStructure(m.structure ?? m.effectiveStructure);
+  const groups = structureGroups(structures);
+  const group = groups.find((g) => g.key === structureTypeOf(shown));
+  const structureTitle = (id: string): string => structureName(id, structures.find((x) => x.id === id)?.label ?? id);
+  // first the kind (the name shows as tooltip), then the variant of that kind
+  const typePick = row(st, 'sidebar.structure').createEl('button', { cls: 'mw-branch-pick', attr: { type: 'button', 'aria-haspopup': 'true', title: group ? t(group.label) : structureTitle(shown) } });
+  const tg = structurePickOption(group?.items[0]?.id ?? shown);
+  glyphIcon(typePick, tg.glyph, tg.flip, tg.flipY);
+  setIcon(typePick.createSpan({ cls: 'mw-branch-chevron' }), 'chevron-down');
+  typePick.addEventListener('click', () =>
+    openTypeList(typePick, groups, group?.key ?? '', (g) => {
+      if (g.key !== group?.key) h.setStructure(g.items[0]!.id);
+    }, false, { id: m.effectiveStructure, text: t('menu.inheritStructure'), active: m.structure === undefined, onPick: () => h.setStructure(undefined) }),
+  );
+  if (group && group.items.length > 1) {
+    const variantPick = row(st, 'sidebar.structureVariant').createEl('button', { cls: 'mw-branch-pick', attr: { type: 'button', 'aria-haspopup': 'true', title: variantName(shown, structures.find((x) => x.id === shown)?.label ?? shown) } });
+    const vg = structurePickOption(shown);
+    glyphIcon(variantPick, vg.glyph, vg.flip, vg.flipY);
+    setIcon(variantPick.createSpan({ cls: 'mw-branch-chevron' }), 'chevron-down');
+    variantPick.addEventListener('click', () => openVariantList(variantPick, group, shown, (id) => h.setStructure(id)));
+  }
   if (m.gridColumns !== undefined) gridColumnsRow(st, m.gridColumns, (n) => h.setGridColumns(n));
 
-  // ---- numbering (of the sub-topics)
+  // ---- numbering (of the selected topics, optionally with their siblings)
   const nu = section('sidebar.numbering');
   const nf = row(nu, 'sidebar.numbering.format').createEl('select');
   for (const f of NUMBER_FORMATS) nf.createEl('option', { text: t(f.label), attr: { value: f.value } });
   nf.value = NUMBER_FORMATS.some((f) => f.value === m.numberingFormat) ? m.numberingFormat : 'none';
   const nt = row(nu, 'sidebar.numbering.tiered').createEl('input', { attr: { type: 'checkbox' } });
   nt.checked = m.numberingTiered;
-  const sendNumbering = (): void => x2.setNumbering(nf.value === 'none' ? undefined : nf.value, nt.checked);
+  const ns = row(nu, 'sidebar.numbering.siblings').createEl('input', { attr: { type: 'checkbox' } });
+  ns.checked = m.numberingSiblings;
+  const sendNumbering = (): void => x2.setNumbering(nf.value === 'none' ? undefined : nf.value, nt.checked, ns.checked);
   nf.addEventListener('change', sendNumbering);
   nt.addEventListener('change', sendNumbering);
+  ns.addEventListener('change', () => {
+    x2.setNumberingSiblings(ns.checked);
+    // switching it on numbers the siblings like the selected topic right away
+    if (ns.checked && nf.value !== 'none') sendNumbering();
+  });
 
   themeSection();
 }

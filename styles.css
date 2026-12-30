@@ -122,7 +122,6 @@
 
 .mw-root {
   flex-direction: row;
-  position: relative;
 }
 
 .mw-root .mw-stage {
@@ -242,21 +241,22 @@
   gap: var(--size-2-2);
   padding: var(--size-2-1) var(--size-4-3);
   font-size: var(--font-ui-small);
-  color: var(--text-muted);
+  /* the bar has the paper colour of the map, so its text follows that colour, not the theme of the app */
+  color: color-mix(in srgb, var(--mw-surface-text, #1f1f1f) 65%, transparent);
   white-space: nowrap;
   cursor: pointer;
   border-radius: var(--radius-m);
 }
 
 .mw-root .mw-sheet-tab:hover {
-  color: var(--text-normal);
-  background: var(--background-modifier-hover);
+  color: var(--mw-surface-text, #1f1f1f);
+  background: color-mix(in srgb, var(--mw-surface-text, #1f1f1f) 10%, transparent);
 }
 
 .mw-root .mw-sheet-tab.is-active {
-  color: var(--text-normal);
-  background: rgba(0, 0, 0, 0.12);
-  box-shadow: inset 0 0 0 1px var(--background-modifier-border-hover, rgba(0, 0, 0, 0.2));
+  color: var(--mw-surface-text, #1f1f1f);
+  background: color-mix(in srgb, var(--mw-surface-text, #1f1f1f) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mw-surface-text, #1f1f1f) 30%, transparent);
   font-weight: var(--font-semibold);
 }
 
@@ -299,21 +299,12 @@
 
 .mw-root .mw-sidebar {
   display: none;
-  position: absolute;
-  top: var(--size-4-2);
-  right: var(--size-4-2);
-  z-index: 5;
+  flex: 0 0 280px;
   flex-direction: column;
   width: 280px;
-  max-height: calc(100% - var(--size-4-4));
   overflow-y: auto;
-  /* translucent, so the map stays visible behind the panel */
-  background: color-mix(in srgb, var(--background-secondary) 65%, transparent);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  box-shadow: var(--shadow-s);
+  background: var(--background-secondary);
+  border-left: 1px solid var(--background-modifier-border);
 }
 
 .mw-drag-handle {
@@ -420,6 +411,14 @@
   min-width: 0;
 }
 
+.mw-root .mw-sidebar-row .mw-nofill {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mw-root .mw-sidebar-row input[type='color'] {
   flex: 0 0 32px;
   height: 24px;
@@ -480,6 +479,22 @@
 }
 
 /* ---- inline editor (HTML overlay positioned over the topic) ---- */
+
+.mw-root .mw-editing .mw-text {
+  visibility: hidden;
+}
+
+/* editing on the topic's own text: no box, the text keeps its look */
+.mw-root .mw-inline-editor.mw-inline-editor-inplace {
+  min-width: 1ch;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  white-space: pre;
+  overflow-wrap: normal;
+}
 
 .mw-root .mw-inline-editor {
   position: absolute;
@@ -883,3 +898,53 @@
 .mw-outline-check.is-done { background: var(--interactive-accent); border-color: var(--interactive-accent); }
 .mw-outline-meta { display: flex; gap: var(--size-2-2); flex-wrap: wrap; margin: 2px 0 var(--size-2-3) calc(18px + 14px + var(--size-2-3) * 2); }
 .mw-outline-pill { font-size: var(--font-ui-smaller); padding: 1px var(--size-2-3); border-radius: var(--radius-l); background: var(--background-secondary); border: 1px solid var(--background-modifier-border); }
+
+/* ---- structure picker: kinds first, then the variants ---- */
+
+.mw-struct-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: var(--size-4-2);
+}
+
+.mw-struct-menu .mw-struct-title {
+  padding: var(--size-2-2) var(--size-4-3);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.mw-struct-menu .mw-struct-item {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+  height: 34px;
+  padding: 0 var(--size-4-3);
+  color: var(--text-normal);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-m);
+  box-shadow: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mw-struct-menu .mw-struct-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.mw-struct-menu .mw-struct-item.is-active {
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+}
+
+.mw-struct-menu .mw-struct-text {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+.mw-struct-menu .mw-struct-more {
+  color: var(--text-muted);
+}
