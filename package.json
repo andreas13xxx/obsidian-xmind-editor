@@ -1,6 +1,6 @@
 {
   "name": "map-weaver",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Edit and embed XMind (.xmind) mind maps in Obsidian.",
   "main": "main.js",
   "type": "module",
