@@ -8,11 +8,11 @@ const P = 'org.xmind.ui.';
 // [id, note]. "guess" = id not seen in any real file yet; XMind may ignore it, which is also a useful answer.
 const STRUCTURES = [
   ['map.unbalanced', 'Referenz'],
-  ['map', 'ausgewogen, nur geraten'],
+  ['map', 'versteckt, gezeichnet wie map.clockwise'],
   ['map.clockwise', 'Referenz'],
-  ['map.anticlockwise', 'nur geraten'],
-  ['logic.right', 'Referenz'],
-  ['logic.left', 'Referenz'],
+  ['map.anticlockwise', 'versteckt, gezeichnet wie map.clockwise'],
+  ['logic.right', 'versteckt, gezeichnet wie logic-chart.right'],
+  ['logic.left', 'versteckt, gezeichnet wie logic-chart.left'],
   ['org-chart.down', 'Referenz'],
   ['org-chart.up', 'nur 1 Datei'],
   ['tree.right', 'Referenz'],
