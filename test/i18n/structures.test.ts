@@ -36,3 +36,15 @@ describe('structure variants', () => {
     }
   });
 });
+
+describe('hidden structures', () => {
+  it('are laid out exactly like the structure the picker shows instead', async () => {
+    const { STRUCTURE_DEFS } = await import('../../src/layout/engines');
+    const spec = (id: string) => STRUCTURE_DEFS.find((d) => d.id === id)?.spec;
+    for (const s of SUPPORTED_STRUCTURES) {
+      if (!isHiddenStructure(s.id)) continue;
+      expect(spec(s.id), s.id).toBeDefined();
+      expect(spec(s.id), s.id).toEqual(spec(pickerStructure(s.id)));
+    }
+  });
+});
