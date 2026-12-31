@@ -148,7 +148,7 @@ let installedFonts: string[] | undefined;
 /** The fonts of the candidate list that this computer has (a font that is missing draws like the fallback, which gives it away). */
 function availableFonts(): string[] {
   if (installedFonts) return installedFonts;
-  const ctx = activeDocument.createElement('canvas').getContext('2d');
+  const ctx = createEl('canvas').getContext('2d');
   if (!ctx) return (installedFonts = [...GENERIC_FONTS]);
   const sample = 'mmmmmmmmmmlli1WwQqjg あ字';
   const width = (font: string): number => {
