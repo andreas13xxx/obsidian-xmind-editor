@@ -122,28 +122,18 @@ export function structureGlyph(id: string): { glyph: Glyph; flipX: boolean; flip
 
 /** Small drawing (viewBox 40x26). Strings are outlines, objects can be filled or dashed; `flip` mirrors it left to right. */
 export function glyphIcon(parent: HTMLElement, glyph: Glyph, flip = false, flipY = false): SVGElement {
-  const svg = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 40 26');
-  svg.setAttribute('width', '40');
-  svg.setAttribute('height', '26');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.6');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  const g = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
+  const svg = parent.createSvg('svg', {
+    attr: { viewBox: '0 0 40 26', width: '40', height: '26', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+  });
+  const g = svg.createSvg('g');
   if (flip || flipY) g.setAttribute('transform', `translate(${flip ? 40 : 0} ${flipY ? 26 : 0}) scale(${flip ? -1 : 1} ${flipY ? -1 : 1})`);
   for (const part of glyph) {
     const o = typeof part === 'string' ? { d: part } : part;
-    const p = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', o.d);
+    const p = g.createSvg('path', { attr: { d: o.d } });
     if ('fill' in o && o.fill) p.setAttribute('fill', 'currentColor');
     if ('dash' in o && o.dash) p.setAttribute('stroke-dasharray', o.dash);
     if ('width' in o && o.width) p.setAttribute('stroke-width', String(o.width));
-    g.appendChild(p);
   }
-  svg.appendChild(g);
-  parent.appendChild(svg);
   return svg;
 }
 
