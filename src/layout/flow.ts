@@ -584,8 +584,9 @@ function fishboneOf(ctx: LayoutContext, node: Node, vGap0: number, plain = false
       const dx = FISH_SLANT * (d - L); // the bone's x at this height, relative to the main topic's centre (towards the head)
       c.side = sign < 0 ? 'left' : 'right';
       c.rx = sign * (dx + BONE_STUB + c.w / 2);
-      c.ry = y - k.ry;
-      k.stubs?.push({ x: sign * dx, y: c.ry });
+      // XMind draws the stub and the sub-topic's underline as one line: the topic sits on the stub, not centred on it
+      k.stubs?.push({ x: sign * dx, y: y - k.ry });
+      c.ry = y - k.ry - c.h / 2;
       reach.push(FISH_SLANT * d + BONE_STUB + c.w / 2 + (sign < 0 ? c.ext.l : c.ext.r));
       grow(k.ext, c.rx - c.ext.l, c.rx + c.ext.r, c.ry - c.ext.t, c.ry + c.ext.b);
     });
@@ -623,7 +624,8 @@ function timelineOf(node: Node, plain = false): void {
   const up = node.spec?.up === true;
   let cursor = node.h / 2 + TIMELINE_GAP + (plain ? PLAIN_FIRST_GAP : 0);
   node.kids.forEach((k, i) => {
-    alignFirstKid(k);
+    // without a theme XMind 27 centres the sub-topics on the stage; with one the first sits on the stage's row
+    if (!plain) alignFirstKid(k);
     k.side = 'down';
     k.rx = 0;
     // without a theme the first stage keeps its distance from the head by its own box; its sub-topics may reach toward the head (XMind 27)
@@ -1048,7 +1050,8 @@ function placeNode(ctx: LayoutContext, node: Node, cx: number, cy: number, paren
       const right = k.side !== 'left';
       // the arc leaves the axis up to FREE_ARC from the stage, but not inside the head
       const reach = up ? rect.y - my : my - (rect.y + rect.height);
-      const join = (ctx as Partial<InternalContext>).freeArcs ? Math.min(FREE_ARC, Math.max(0, reach)) : 0;
+      // only the upwards timeline arcs in (XMind 27: timeline.vertical joins its stages with straight lines)
+      const join = up && (ctx as Partial<InternalContext>).freeArcs ? Math.min(FREE_ARC, Math.max(0, reach)) : 0;
       res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx, y: my }, { x: right ? kr.x : kr.x + kr.width, y: my }], shape: 'straight', axis: 'h', join: up ? join : -join });
     }
     const last = node.kids[node.kids.length - 1];
@@ -1075,7 +1078,7 @@ function placeNode(ctx: LayoutContext, node: Node, cx: number, cy: number, paren
       // a sub-topic of a fishbone bone: a short level stub from the bone to the topic's near edge
       const kr = rectOf(k, cx + k.rx, cy + k.ry);
       const toward = k.side === 'left' ? kr.x + kr.width : kr.x;
-      res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx + stub.x, y: cy + stub.y }, { x: toward, y: kr.y + kr.height / 2 }], shape: 'straight', fixed: true });
+      res.connectors.push({ fromId: node.topic.id, toId: k.topic.id, points: [{ x: cx + stub.x, y: cy + stub.y }, { x: toward, y: kr.y + kr.height }], shape: 'straight', fixed: true });
       continue;
     }
     // a table or grid as a branch: the line goes to its title, not to the edge of the whole block (XMind 27, tables.xmind)

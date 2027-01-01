@@ -27,6 +27,9 @@ const TITLE_INSET = 40;
 const CARDS_Y = 93;
 const CARD_MIN_W = 164;
 const CARD_MIN_H = 45;
+const CARD_TEXT_PAD = 40;
+/** Room above and below a wrapped text (XMind 27: a box with two lines is about 64px high). */
+const CARD_VPAD = 14;
 const GAP = 30;
 const BOTTOM = 30;
 
@@ -42,8 +45,10 @@ export const brainstormEngine: LayoutEngine = {
     const sized: LayoutContext = {
       ...ctx,
       measure: (t, role, opts) => {
-        const m = ctx.measure(t, role, opts);
-        return cardIds.has(t.id) ? { ...m, width: Math.max(CARD_MIN_W, m.width + 8), height: Math.max(CARD_MIN_H, m.height) } : m;
+        // a box keeps its width and wraps its text (XMind 27: "Idee mit Unterpunkten" in two lines), unless it has a width of its own
+        const m = ctx.measure(t, role, cardIds.has(t.id) && t.customWidth === undefined ? { ...opts, textWidth: Math.min(opts?.textWidth ?? Infinity, CARD_MIN_W - CARD_TEXT_PAD) } : opts);
+        // a box is drawn as a card, never as an underline: its lines leave from the middle of its side
+        return cardIds.has(t.id) ? { ...m, underline: false, width: Math.max(CARD_MIN_W, m.width + 8), height: Math.max(CARD_MIN_H, m.height + CARD_VPAD) } : m;
       },
     };
     const availW = COL_W - PAD_L - PAD_R;
@@ -69,7 +74,8 @@ export const brainstormEngine: LayoutEngine = {
         for (const sub of cell.children.attached) {
           const node = build(sized, sub, 'sub', 2, { spec: { kind: 'logic', dir: 'right', shape: 'rounded-elbow' } }, 'right', 'child');
           const full = node.ext.l + node.ext.r;
-          const high = node.ext.t + node.ext.b;
+          // the boxes of a row share their top edge; sub-topics may reach above it (XMind 27: "x" level with the box's top)
+          const high = node.h / 2 + node.ext.b;
           if (cardsX > 0 && cardsX + node.w > availW) {
             x = 0;
             cardsX = 0;
@@ -145,7 +151,7 @@ export const brainstormEngine: LayoutEngine = {
           look: 'title',
         });
         for (const b of (flows[i] as Flow).blocks) {
-          place(ctx, b.node, rect.x + PAD_L + b.x + b.node.ext.l, rect.y + CARDS_Y + b.y + b.node.ext.t);
+          place(ctx, b.node, rect.x + PAD_L + b.x + b.node.ext.l, rect.y + CARDS_Y + b.y + b.node.h / 2);
           const placed = ctx.result.topics.get(b.node.topic.id);
           if (placed) {
             placed.parentId = cell.id;
@@ -153,6 +159,8 @@ export const brainstormEngine: LayoutEngine = {
             placed.alignStart = true;
             placed.textAlign = 'left';
             placed.textInset = 12;
+            // the renderer wraps the text at the same width the layout measured it with
+            if (b.node.topic.customWidth === undefined) placed.textWidth = CARD_MIN_W - CARD_TEXT_PAD;
           }
         }
       }

@@ -201,6 +201,24 @@ export function setImage(sheetId: string, topicId: string, image: TopicImage | u
   });
 }
 
+/** The LaTeX of an equation topic (XMind: extension `org.xmind.ui.mathJax`), or undefined when the topic is no equation. */
+export function formulaOf(topic: Topic): string | undefined {
+  const exts = topic.extra['extensions'];
+  const ext = (Array.isArray(exts) ? exts : []).find((x: { provider?: string }) => x?.provider === 'org.xmind.ui.mathJax') as { content?: { content?: string } } | undefined;
+  return ext ? (ext.content?.content ?? '') : undefined;
+}
+
+/** Stores new LaTeX and the picture drawn from it. */
+export function setFormula(sheetId: string, topicId: string, latex: string, image: TopicImage): Command {
+  return topicsEdit('Edit formula', sheetId, [topicId], (t) => {
+    const exts = t.extra['extensions'];
+    const ext = (Array.isArray(exts) ? exts : []).find((x: { provider?: string }) => x?.provider === 'org.xmind.ui.mathJax') as { content?: { content?: unknown } } | undefined;
+    if (!ext) return;
+    ext.content = { ...(ext.content ?? {}), content: latex };
+    t.image = structuredClone(image);
+  });
+}
+
 /** Sets the structure of one or more topics; undefined = inherit. */
 export function setStructure(sheetId: string, topicIds: readonly string[], structureClass: string | undefined): Command {
   return topicsEdit('Set structure', sheetId, topicIds, (t) => {

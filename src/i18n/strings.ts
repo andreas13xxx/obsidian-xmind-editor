@@ -283,6 +283,9 @@ export const en = {
   'link.remove': 'Remove link',
   'link.topic': 'Topic: {title}',
   'link.untitled': '(untitled)',
+  'link.targetMissing': 'The link target no longer exists.',
+  'formula.heading': 'Edit formula (LaTeX)',
+  'formula.failed': 'Formula could not be drawn: {reason}',
 
   // conflict modal
   'conflict.title': 'File changed outside the editor',
@@ -609,6 +612,9 @@ export const de: Record<StringKey, string> = {
   'link.remove': 'Link entfernen',
   'link.topic': 'Thema: {title}',
   'link.untitled': '(ohne Titel)',
+  'link.targetMissing': 'Das Ziel des Links gibt es nicht mehr.',
+  'formula.heading': 'Formel bearbeiten (LaTeX)',
+  'formula.failed': 'Formel konnte nicht gezeichnet werden: {reason}',
 
   'conflict.title': 'Datei außerhalb des Editors geändert',
   'conflict.body': '„{name}“ wurde auf der Festplatte geändert, während du hier ungespeicherte Änderungen hast. Was soll passieren?',

@@ -1,4 +1,4 @@
-import { FileView, Menu, Notice, TFile, normalizePath, setIcon } from 'obsidian';
+import { FileView, Menu, Notice, TFile, finishRenderMath, loadMathJax, normalizePath, renderMath, setIcon } from 'obsidian';
 import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
 import { css, makeDraggable } from '../features/dom';
 import { openStructurePicker } from '../features/structure-picker';
@@ -84,6 +84,9 @@ import {
   numberingTargets,
   setTheme,
   setHref,
+  setFormula,
+  formulaOf,
+  newId,
   setNote,
   setStructure,
   setStyleProps,
@@ -1370,7 +1373,11 @@ export class MindMapView extends FileView {
   private onDoubleClick(hit: Hit, x: number, y: number): void {
     const c = this.controller;
     if (!c || this.brainstorm) return;
-    if (hit.kind === 'topic') c.pointerEdit(hit.id);
+    if (hit.kind === 'topic') {
+      const topic = findTopic(this.currentSheet(), hit.id);
+      if (topic && formulaOf(topic) !== undefined) this.editFormula(topic);
+      else c.pointerEdit(hit.id);
+    }
     else if (hit.kind === 'relationship') this.renameRelationship(hit.id);
     else if (hit.kind === 'zone') this.renameZoneDialog(hit.id);
     else if (hit.kind === 'background') {
@@ -1423,9 +1430,13 @@ export class MindMapView extends FileView {
     switch (hrefKind(href)) {
       case 'topic': {
         const id = href!.slice('xmind:#'.length);
-        const placed = this.layout?.topics.get(id);
-        if (placed) this.selection.select(id);
-        else new Notice(t('link.untitled'));
+        const sheet = this.wb?.sheets.find((s) => findTopic(s, id) !== undefined);
+        if (!sheet) {
+          new Notice(t('link.targetMissing'));
+          break;
+        }
+        this.switchSheet(sheet.id);
+        this.selection.select(id);
         break;
       }
       case 'vault': {
@@ -1537,6 +1548,60 @@ export class MindMapView extends FileView {
     const rel = this.currentSheet().relationships.find((r) => r.id === id);
     if (!rel) return;
     new PromptModal(this.app, t('editor.relationshipTitle'), rel.title ?? '', (v) => this.exec(() => updateRelationship(this.sheetId, id, { title: v.trim() || undefined }))).open();
+  }
+
+  /** Double click on an equation: edit the LaTeX, draw the picture again with Obsidian's MathJax. */
+  private editFormula(topic: Topic): void {
+    const sheetId = this.sheetId;
+    new PromptModal(this.app, t('formula.heading'), formulaOf(topic) ?? '', (v) => {
+      const latex = v.trim();
+      if (!latex) return;
+      void this.drawFormula(latex).then((image) => {
+        if (!this.wb) return;
+        this.wb.attachments.set(image.name, image.bytes);
+        this.exec(() => setFormula(sheetId, topic.id, latex, { src: `xap:${image.name}`, width: image.width, height: image.height, extra: {} }));
+      }).catch((e: unknown) => new Notice(t('formula.failed', { reason: e instanceof Error ? e.message : String(e) })));
+    }).open();
+  }
+
+  private async drawFormula(latex: string): Promise<{ name: string; bytes: Uint8Array; width: number; height: number }> {
+    await loadMathJax();
+    const host = activeDocument.body.createDiv({ cls: 'mw-formula-probe' });
+    try {
+      host.appendChild(renderMath(latex, true));
+      void finishRenderMath();
+      const svg = host.querySelector('svg');
+      if (!svg) throw new Error('no picture');
+      const box = svg.getBoundingClientRect();
+      const width = Math.max(1, Math.round(box.width));
+      const height = Math.max(1, Math.round(box.height));
+      svg.setAttribute('width', String(width));
+      svg.setAttribute('height', String(height));
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      // MathJax may draw glyphs as <use> of shared paths elsewhere in the page: copy them in, or the file shows nothing
+      for (const use of Array.from(svg.querySelectorAll('use'))) {
+        const ref = (use.getAttribute('href') ?? use.getAttribute('xlink:href') ?? '').replace(/^#/, '');
+        const target = ref ? activeDocument.getElementById(ref) : null;
+        if (!target || svg.contains(target)) continue;
+        const copy = target.cloneNode(true) as Element;
+        copy.removeAttribute('id');
+        const g = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const tf = use.getAttribute('transform');
+        if (tf) g.setAttribute('transform', tf);
+        const x = use.getAttribute('x');
+        const y = use.getAttribute('y');
+        if (x || y) g.setAttribute('transform', `${g.getAttribute('transform') ?? ''} translate(${x ?? 0} ${y ?? 0})`.trim());
+        g.appendChild(copy);
+        use.replaceWith(g);
+      }
+      const title = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'title');
+      title.textContent = latex;
+      svg.prepend(title);
+      const text = new XMLSerializer().serializeToString(svg).replace(/currentColor/g, '#000000');
+      return { name: `resources/formula-${newId()}.svg`, bytes: new TextEncoder().encode(text), width, height };
+    } finally {
+      host.remove();
+    }
   }
 
   private renameZoneDialog(id: string): void {

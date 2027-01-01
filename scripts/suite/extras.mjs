@@ -40,14 +40,14 @@ const resources = {
 // ---- 1. topic links: to a topic of this sheet, back again, and to another sheet
 {
   const ziel = T('Ziel des Links');
-  const zweites = id();
+  const ziel2 = T('Zweites Blatt', {}, [T('Nur ein Thema')]);
   sheets.push(sheet('1 Themen-Links', T('Links', {}, [
     T('Springt zum Ziel', { href: `xmind:#${ziel.id}` }),
     T('Mit Notiz und Link', { href: `xmind:#${ziel.id}`, notes: { plain: { content: 'Eine Notiz neben dem Link.' } } }),
     ziel,
-    T('Springt zum zweiten Blatt', { href: `xmind:#${zweites}` }),
+    T('Springt zum zweiten Blatt', { href: `xmind:#${ziel2.id}` }),
   ])));
-  sheets.push({ ...sheet('2 Ziel-Blatt', T('Zweites Blatt', {}, [T('Nur ein Thema')])), id: zweites });
+  sheets.push(sheet('2 Ziel-Blatt', ziel2));
 }
 
 // ---- 2. audio notes: one, and one next to a note and a link

@@ -1023,3 +1023,9 @@
 .mw-task-link-type { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .mw-task-link-add { display: flex; align-items: center; gap: var(--size-2-2); }
 .mw-task-link-add select:first-child { flex: 1; min-width: 0; }
+
+.mw-formula-probe {
+  position: absolute;
+  visibility: hidden;
+  color: #000;
+}

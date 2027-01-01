@@ -515,7 +515,7 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   if ((style.shape === 'underline' || style.shape === 'doubleUnderline') && !c.fixed && c.shape !== 'bracket' && axis !== 'v' && child.depth > 0 && shape !== 'fold') {
     const parentShape = parent ? resolveStyle(ctx.env, parent.topic, parent.role).shape : undefined;
     // an underlined parent sends its lines from the end of its own underline
-    const first = parent && (parentShape === 'underline' || parentShape === 'doubleUnderline') ? { ...(points[0] as Point), y: parent.rect.y + parent.rect.height } : (points[0] as Point);
+    const first = parent && parent.look !== 'card' && (parentShape === 'underline' || parentShape === 'doubleUnderline') ? { ...(points[0] as Point), y: parent.rect.y + parent.rect.height } : (points[0] as Point);
     const last = points[points.length - 1] as Point;
     const endY = child.rect.y + child.rect.height;
     if ((shape === 'rounded-elbow' || shape === 'elbow') && points.length !== 3) {
@@ -626,7 +626,7 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   if (sub && parent && (lc === 'bight' || lc === 'roundedfold')) {
     const pr = parent.rect;
     const b = points[points.length - 1] as Point;
-    const parentUnder = ['underline', 'doubleUnderline'].includes(resolveStyle(ctx.env, parent.topic, parent.role).shape);
+    const parentUnder = parent.look !== 'card' && ['underline', 'doubleUnderline'].includes(resolveStyle(ctx.env, parent.topic, parent.role).shape);
     const a = { x: b.x >= pr.x + pr.width / 2 ? pr.x + pr.width : pr.x, y: parentUnder ? pr.y + pr.height : pr.y + pr.height / 2 };
     const mx = (a.x + b.x) / 2;
     points = [a, b];

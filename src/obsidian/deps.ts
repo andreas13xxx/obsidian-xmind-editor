@@ -61,6 +61,8 @@ export {
   setStyleProps,
   setNote,
   setHref,
+  setFormula,
+  formulaOf,
   topicLink,
   vaultLink,
   hrefKind,

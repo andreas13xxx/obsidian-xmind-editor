@@ -83,8 +83,17 @@ function plan(ctx: LayoutContext, topic: Topic, role: TopicRole, depth: number):
     }
     return h;
   });
-  const rootW = typeof topic.extra['customWidth'] === 'number' ? topic.extra['customWidth'] : 0;
+  const rootW = topic.customWidth ?? 0;
   const m = ctx.measure(topic, role, rootW ? { textWidth: rootW } : undefined);
+  // a title with a width of its own makes the columns equally wide: the grid reaches one cell padding beyond the title
+  // on each side (XMind 27 screenshot of "Raster mit Balken" in tables.xmind: title 600, grid about 647, three equal columns)
+  if (rootW) {
+    const target = Math.max(rootW, m.width) + 2 * padX;
+    if (colW.reduce((a, b) => a + b, 0) < target) {
+      const even = Math.max(target / colW.length, ...colW);
+      for (let i = 0; i < colW.length; i++) colW[i] = even;
+    }
+  }
   return {
     cells,
     cols,
