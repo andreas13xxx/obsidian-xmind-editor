@@ -62,7 +62,8 @@ The plugin works offline. One optional setting, **Load missing fonts online** (o
 ## Limits
 
 - The look matches XMind closely, but not pixel by pixel. Fonts that XMind ships (for example NeverMind, Arvo, Avenir and Montserrat) are not included, so text can wrap a little differently.
-- The Gantt chart (toolbar button or the command *Gantt chart*) shows the planned tasks of a sheet, read-only: dates and durations are changed in XMind. Maps from XMind's Gantt templates use the grid structure and are drawn as maps.
+- The Gantt chart (toolbar button or the command *Gantt chart*) shows the planned tasks of a sheet. Drag a bar to move the task (a summary takes its sub-tasks along), drag a bar's ends to change its start or length, drag the dot at a bar's right end onto another bar to link them (finish to start), and double-click a row or bar for the task window. The window and the chart can be moved and resized; *Save as image* writes a PNG next to the map. Maps from XMind's Gantt templates use the grid structure and are drawn as maps.
+- The task window (toolbar button *Task*, context menu, command *Edit task*) sets progress, priority, duration, start and due date, predecessors and successors (finish/start links), assignee and the lock for the duration, as XMind 27's does. Assignees are written as plain names. A task that waits for a moved or longer task is pushed later when it would start (or end) too early; gaps are never closed.
 - Unknown parts of a file are kept, but not shown.
 
 ## Develop

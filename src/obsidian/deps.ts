@@ -5,7 +5,7 @@
 export { readWorkbook, writeWorkbook, createEmptyWorkbook, XmindFormatError } from '../format/index';
 export { layoutSheet, layoutSheetWithWarnings, DEFAULT_LAYOUT_OPTIONS, SUPPORTED_STRUCTURES, isGridStructure, gridColumns, alignByLevelOf, effectiveStructure, isStructureSupported, neighbor } from '../layout/index';
 export type { LayoutResult, PlacedTopic, Rect, Side } from '../layout/index';
-export { createSheetRenderer, exportSvg, exportPng, markerIcon, resolveTopicStyle, connectorPath } from '../render/index';
+export { createSheetRenderer, exportSvg, exportPng, svgToPng, markerIcon, resolveTopicStyle, connectorPath } from '../render/index';
 export type { ResolvedStyle } from '../render/index';
 export type { SheetRendererEx } from '../render/index';
 export type { Icon, IconShape } from '../render/icons';
@@ -35,6 +35,11 @@ export {
   removeMarkerGroup,
   setStructure,
   setCustomWidth,
+  setPlans,
+  shiftPlanned,
+  removePlan,
+  predecessorsOf,
+  wouldCycle,
   setExtendedStyle,
   setMapBackground,
   setMapProp,

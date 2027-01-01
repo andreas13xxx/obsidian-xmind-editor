@@ -1378,8 +1378,11 @@ function serialize(doc: Document, svg: SVGSVGElement): string {
 export async function exportPng(wb: Workbook, sheet: Sheet, layout: LayoutResult, opts: ExportOptions = {}): Promise<Blob> {
   const doc = exportDoc(opts);
   const { svg, width, height } = buildStandalone(wb, sheet, layout, opts);
-  const markup = serialize(doc, svg);
-  const scale = opts.scale ?? 2;
+  return svgToPng(serialize(doc, svg), width, height, opts.scale ?? 2);
+}
+
+/** PNG of a standalone SVG document (no external styles) of the given size. */
+export async function svgToPng(markup: string, width: number, height: number, scale = 2): Promise<Blob> {
   const img = new Image();
   img.decoding = 'async';
   const loaded = new Promise<void>((resolve, reject) => {

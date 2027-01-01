@@ -45,6 +45,7 @@ export interface ControllerCallbacks {
   requestRender(): void;
   startInlineEdit(topicId: string, opts: InlineEditOptions): void;
   openNoteEditor(topicId: string): void;
+  openTaskEditor(topicId: string): void;
   openLinkPicker(topicId: string): void;
   notify(message: string): void;
   /** When set, copy/cut keys call it. When missing, the keys are not handled so the browser's copy event can fire. */
@@ -182,6 +183,9 @@ export class EditorController {
         return true;
       case CMD.editNote:
         if (sel.primary) this.cb.openNoteEditor(sel.primary);
+        return true;
+      case CMD.editTask:
+        if (sel.primary) this.cb.openTaskEditor(sel.primary);
         return true;
       case CMD.editLink:
         if (sel.primary) this.cb.openLinkPicker(sel.primary);
