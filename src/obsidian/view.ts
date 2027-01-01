@@ -1,4 +1,4 @@
-import { FileView, Menu, Notice, TFile, normalizePath, setIcon } from 'obsidian';
+import { FileView, Menu, Notice, TFile, finishRenderMath, loadMathJax, normalizePath, renderMath, setIcon } from 'obsidian';
 import type { ViewStateResult, WorkspaceLeaf } from 'obsidian';
 import { css, makeDraggable } from '../features/dom';
 import { openStructurePicker } from '../features/structure-picker';
@@ -57,7 +57,16 @@ import {
   layoutSheetWithWarnings,
   neighbor,
   readWorkbook,
+  addZone,
+  adoptInZones,
+  compositeCommand,
   removeBoundary,
+  removeZone,
+  resizeZone,
+  setZoneFolded,
+  renameZone,
+  zoneRect,
+  zoneMembers,
   removeMarkerGroup,
   removeRelationship,
   removeSheet,
@@ -75,6 +84,9 @@ import {
   numberingTargets,
   setTheme,
   setHref,
+  setFormula,
+  formulaOf,
+  newId,
   setNote,
   setStructure,
   setStyleProps,
@@ -119,7 +131,7 @@ let numberingSiblings = true;
 /** Branch colours for "rainbow branches" when the theme brings none (colours of XMind's rainbow palette). */
 const RAINBOW = '#F9423A #F6A04D #F3D321 #00BC7B #486AFF #4D49BE';
 
-type ObjectSelection = { kind: 'relationship' | 'boundary' | 'summary'; id: string; ownerId?: string };
+type ObjectSelection = { kind: 'relationship' | 'boundary' | 'summary' | 'zone'; id: string; ownerId?: string };
 
 /**
  * Editor view for .xmind files. Owns the workbook of one open file: loading, rendering,
@@ -176,6 +188,7 @@ export class MindMapView extends FileView {
   private editor?: InlineEditorHandle;
   private brainstorm?: BrainstormUiHandle;
   private drag?: DragState;
+  private audio?: { id: string; el: HTMLAudioElement; url: string };
   private internalClip?: ClipboardPayload;
 
   private openFile: TFile | null = null;
@@ -302,6 +315,7 @@ export class MindMapView extends FileView {
   }
 
   override async onClose(): Promise<void> {
+    this.stopAudio();
     await this.flush();
     this.teardownSession();
     this.input?.destroy();
@@ -399,6 +413,7 @@ export class MindMapView extends FileView {
   }
 
   private teardownSession(): void {
+    this.stopAudio();
     this.brainstorm?.close();
     this.brainstorm = undefined;
     // Detach first: the close callbacks of a stale editor must not touch the new session.
@@ -549,9 +564,9 @@ export class MindMapView extends FileView {
   private paintSelection(): void {
     if (!this.svg) return;
     this.renderer.setSelection(this.svg, this.selection.ids);
-    for (const e of Array.from(this.svg.querySelectorAll('[data-rel-id], [data-boundary-id], [data-summary-id]'))) {
+    for (const e of Array.from(this.svg.querySelectorAll('[data-rel-id], [data-boundary-id], [data-summary-id], [data-zone-id]'))) {
       const sel = this.objectSel;
-      const id = e.getAttribute('data-rel-id') ?? e.getAttribute('data-boundary-id') ?? e.getAttribute('data-summary-id');
+      const id = e.getAttribute('data-rel-id') ?? e.getAttribute('data-boundary-id') ?? e.getAttribute('data-summary-id') ?? e.getAttribute('data-zone-id');
       e.classList.toggle('mw-selected', !!sel && sel.id === id);
     }
   }
@@ -599,6 +614,7 @@ export class MindMapView extends FileView {
       { id: 'sibling', icon: 'arrow-down', label: t('toolbar.addSibling'), onClick: run(CMD.addSibling) },
       { id: 'relationship', icon: 'spline', label: t('toolbar.relationship'), onClick: () => this.startRelationship() },
       { id: 'boundary', icon: 'brackets', label: t('toolbar.boundary'), onClick: run(CMD.addBoundary) },
+      { id: 'zone', icon: 'frame', label: t('toolbar.zone'), onClick: () => this.addZoneHere() },
       { id: 'summary', icon: 'braces', label: t('toolbar.summary'), onClick: run(CMD.addSummary) },
       { sep: true },
       { id: 'marker', icon: 'smile-plus', label: t('toolbar.marker'), onClick: (b) => this.openMarkers(b) },
@@ -845,7 +861,7 @@ export class MindMapView extends FileView {
   /** Style of the selected boundary, summary or relationship (own style over the theme's), for the sidebar. */
   private objectModel(): ObjectModel | undefined {
     const o = this.objectSel;
-    if (!o || !this.wb) return undefined;
+    if (!o || !this.wb || o.kind === 'zone') return undefined;
     const sheet = this.currentSheet();
     let own: Record<string, unknown> | undefined;
     if (o.kind === 'relationship') own = sheet.relationships.find((r) => r.id === o.id)?.style?.properties;
@@ -961,7 +977,7 @@ export class MindMapView extends FileView {
     const live = !!this.wb;
     // map-only tools need the canvas, which the outline hides
     const onMap = live && !this.outlineOn;
-    for (const id of ['child', 'sibling', 'relationship', 'boundary', 'summary', 'marker', 'note', 'task', 'link', 'structure', 'style', 'brainstorm', 'export']) tb.setDisabled(id, !onMap);
+    for (const id of ['child', 'sibling', 'relationship', 'boundary', 'zone', 'summary', 'marker', 'note', 'task', 'link', 'structure', 'style', 'brainstorm', 'export']) tb.setDisabled(id, !onMap);
     for (const id of ['save', 'gantt', 'outline']) tb.setDisabled(id, !live);
     tb.setDisabled('undo', !live || !this.stack?.canUndo());
     tb.setDisabled('redo', !live || !this.stack?.canRedo());
@@ -993,6 +1009,7 @@ export class MindMapView extends FileView {
   }
 
   private switchSheet(id: string): void {
+    this.stopAudio();
     if (!this.wb || id === this.sheetId || !this.wb.sheets.some((s) => s.id === id)) return;
     this.editor?.close();
     this.selection.clear();
@@ -1328,11 +1345,18 @@ export class MindMapView extends FileView {
         c.pointerSelect(hit.id);
         this.onIndicator(hit.id, hit.indicator);
         break;
+      case 'zone-fold': {
+        const folded = this.currentSheet().zones.find((z) => z.id === hit.id)?.extra.folded === true;
+        this.exec(() => setZoneFolded(this.sheetId, hit.id, !folded));
+        break;
+      }
       case 'relationship':
       case 'boundary':
       case 'summary':
+      case 'zone-grip':
+      case 'zone':
         this.selection.clear();
-        this.objectSel = hit.kind === 'boundary' ? { kind: hit.kind, id: hit.id, ownerId: hit.ownerId } : { kind: hit.kind, id: hit.id };
+        this.objectSel = hit.kind === 'boundary' ? { kind: hit.kind, id: hit.id, ownerId: hit.ownerId } : { kind: hit.kind === 'zone-grip' ? 'zone' : hit.kind, id: hit.id };
         this.paintSelection();
         this.renderSidebarNow();
         break;
@@ -1349,8 +1373,13 @@ export class MindMapView extends FileView {
   private onDoubleClick(hit: Hit, x: number, y: number): void {
     const c = this.controller;
     if (!c || this.brainstorm) return;
-    if (hit.kind === 'topic') c.pointerEdit(hit.id);
+    if (hit.kind === 'topic') {
+      const topic = findTopic(this.currentSheet(), hit.id);
+      if (topic && formulaOf(topic) !== undefined) this.editFormula(topic);
+      else c.pointerEdit(hit.id);
+    }
     else if (hit.kind === 'relationship') this.renameRelationship(hit.id);
+    else if (hit.kind === 'zone') this.renameZoneDialog(hit.id);
     else if (hit.kind === 'background') {
       const p = this.canvasPoint(x, y);
       c.createFloating(this.viewport.toSheet(p.x, p.y));
@@ -1362,15 +1391,52 @@ export class MindMapView extends FileView {
     if (!topic) return;
     if (kind === 'note') this.openNoteEditor(topicId);
     else if (kind === 'link' || kind === 'topic-link') this.openHref(topic.href);
+    else if (kind === 'audio') this.toggleAudio(topic);
+  }
+
+  /** Plays the recording of an audio note (click again to stop). */
+  private toggleAudio(topic: Topic): void {
+    const was = this.audio?.id;
+    this.stopAudio();
+    if (was === topic.id) return;
+    const ext = (topic.extra.extensions as Array<{ provider?: unknown; resources?: unknown }> | undefined)?.find((e) => e?.provider === 'org.xmind.ui.audionotes');
+    const src = Array.isArray(ext?.resources) ? String(ext.resources[0] ?? '').replace(/^xap:/, '') : '';
+    const bytes = src ? this.wb?.attachments.get(src) : undefined;
+    if (!bytes) {
+      new Notice(t('notice.audioMissing'));
+      return;
+    }
+    const types: Record<string, string> = { wav: 'audio/wav', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', webm: 'audio/webm', caf: 'audio/x-caf' };
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: types[src.split('.').pop()?.toLowerCase() ?? ''] ?? 'audio/mpeg' }));
+    const el = createEl('audio');
+    el.src = url;
+    el.addEventListener('ended', () => this.stopAudio());
+    this.audio = { id: topic.id, el, url };
+    el.play().catch((e: unknown) => {
+      this.stopAudio();
+      new Notice(t('notice.audioFailed', { reason: e instanceof Error ? e.message : String(e) }));
+    });
+  }
+
+  private stopAudio(): void {
+    const a = this.audio;
+    this.audio = undefined;
+    if (!a) return;
+    a.el.pause();
+    URL.revokeObjectURL(a.url);
   }
 
   openHref(href: string | undefined): void {
     switch (hrefKind(href)) {
       case 'topic': {
         const id = href!.slice('xmind:#'.length);
-        const placed = this.layout?.topics.get(id);
-        if (placed) this.selection.select(id);
-        else new Notice(t('link.untitled'));
+        const sheet = this.wb?.sheets.find((s) => findTopic(s, id) !== undefined);
+        if (!sheet) {
+          new Notice(t('link.targetMissing'));
+          break;
+        }
+        this.switchSheet(sheet.id);
+        this.selection.select(id);
         break;
       }
       case 'vault': {
@@ -1430,10 +1496,20 @@ export class MindMapView extends FileView {
       case 'boundary':
         menu.addItem((i) => i.setTitle(t('menu.deleteBoundary')).setIcon('trash').setWarning(true).onClick(() => this.deleteObject({ kind: 'boundary', id: hit.id, ownerId: hit.ownerId })));
         break;
+      case 'zone':
+      case 'zone-fold':
+      case 'zone-grip': {
+        const folded = this.currentSheet().zones.find((z) => z.id === hit.id)?.extra.folded === true;
+        menu.addItem((i) => i.setTitle(t(folded ? 'menu.unfoldZone' : 'menu.foldZone')).setIcon(folded ? 'chevrons-up-down' : 'chevrons-down-up').onClick(() => this.exec(() => setZoneFolded(this.sheetId, hit.id, !folded))));
+        menu.addItem((i) => i.setTitle(t('menu.renameZone')).setIcon('pencil').onClick(() => this.renameZoneDialog(hit.id)));
+        menu.addItem((i) => i.setTitle(t('menu.deleteZone')).setIcon('trash').setWarning(true).onClick(() => this.deleteObject({ kind: 'zone', id: hit.id })));
+        break;
+      }
       case 'summary':
         menu.addItem((i) => i.setTitle(t('menu.deleteSummary')).setIcon('trash').setWarning(true).onClick(() => this.deleteObject({ kind: 'summary', id: hit.id })));
         break;
       case 'background':
+        menu.addItem((i) => i.setTitle(t('menu.addZone')).setIcon('frame').onClick(() => this.addZoneHere(this.canvasPoint(x, y))));
         menu.addItem((i) => i.setTitle(t('menu.paste')).setIcon('clipboard-paste').onClick(() => void this.menuPaste()));
         menu.addItem((i) => i.setTitle(t('toolbar.fit')).setIcon('maximize').onClick(() => this.fit()));
         menu.addSeparator();
@@ -1474,9 +1550,104 @@ export class MindMapView extends FileView {
     new PromptModal(this.app, t('editor.relationshipTitle'), rel.title ?? '', (v) => this.exec(() => updateRelationship(this.sheetId, id, { title: v.trim() || undefined }))).open();
   }
 
+  /** Double click on an equation: edit the LaTeX, draw the picture again with Obsidian's MathJax. */
+  private editFormula(topic: Topic): void {
+    const sheetId = this.sheetId;
+    new PromptModal(this.app, t('formula.heading'), formulaOf(topic) ?? '', (v) => {
+      const latex = v.trim();
+      if (!latex) return;
+      void this.drawFormula(latex).then((image) => {
+        if (!this.wb) return;
+        this.wb.attachments.set(image.name, image.bytes);
+        this.exec(() => setFormula(sheetId, topic.id, latex, { src: `xap:${image.name}`, width: image.width, height: image.height, extra: {} }));
+      }).catch((e: unknown) => new Notice(t('formula.failed', { reason: e instanceof Error ? e.message : String(e) })));
+    }).open();
+  }
+
+  private async drawFormula(latex: string): Promise<{ name: string; bytes: Uint8Array; width: number; height: number }> {
+    await loadMathJax();
+    const host = activeDocument.body.createDiv({ cls: 'mw-formula-probe' });
+    try {
+      host.appendChild(renderMath(latex, true));
+      void finishRenderMath();
+      const svg = host.querySelector('svg');
+      if (!svg) throw new Error('no picture');
+      const box = svg.getBoundingClientRect();
+      const width = Math.max(1, Math.round(box.width));
+      const height = Math.max(1, Math.round(box.height));
+      svg.setAttribute('width', String(width));
+      svg.setAttribute('height', String(height));
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      // MathJax may draw glyphs as <use> of shared paths elsewhere in the page: copy them in, or the file shows nothing
+      for (const use of Array.from(svg.querySelectorAll('use'))) {
+        const ref = (use.getAttribute('href') ?? use.getAttribute('xlink:href') ?? '').replace(/^#/, '');
+        const target = ref ? activeDocument.getElementById(ref) : null;
+        if (!target || svg.contains(target)) continue;
+        const copy = target.cloneNode(true) as Element;
+        copy.removeAttribute('id');
+        const g = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const tf = use.getAttribute('transform');
+        if (tf) g.setAttribute('transform', tf);
+        const x = use.getAttribute('x');
+        const y = use.getAttribute('y');
+        if (x || y) g.setAttribute('transform', `${g.getAttribute('transform') ?? ''} translate(${x ?? 0} ${y ?? 0})`.trim());
+        g.appendChild(copy);
+        use.replaceWith(g);
+      }
+      const title = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'title');
+      title.textContent = latex;
+      svg.prepend(title);
+      const text = new XMLSerializer().serializeToString(svg).replace(/currentColor/g, '#000000');
+      return { name: `resources/formula-${newId()}.svg`, bytes: new TextEncoder().encode(text), width, height };
+    } finally {
+      host.remove();
+    }
+  }
+
+  private renameZoneDialog(id: string): void {
+    const z = this.currentSheet().zones.find((x) => x.id === id);
+    if (!z) return;
+    new PromptModal(this.app, t('zone.heading'), typeof z.extra.title === 'string' ? z.extra.title : '', (v) => this.exec(() => renameZone(this.sheetId, id, v.trim()))).open();
+  }
+
+  /**
+   * A zone round the selected floating topics (and the zones among them); without such a selection an empty zone of
+   * 320 x 200 at the pointer (or the middle of the view). Zones that lie inside the new one go into it.
+   */
+  private addZoneHere(at?: { x: number; y: number }): void {
+    const layout = this.layout;
+    if (!layout || !this.wb || !this.canvas) return;
+    const sheet = this.currentSheet();
+    const floating = new Set(sheet.rootTopic.children.detached.map((x) => x.id));
+    const picked = this.selection.ids.filter((id) => floating.has(id));
+    const PAD = 40;
+    const subtree = (id: string): string[] => {
+      const topic = findTopic(sheet, id);
+      return topic ? [id, ...[...topic.children.attached, ...topic.children.callout].flatMap((c) => subtree(c.id))] : [];
+    };
+    let frame: { x: number; y: number; width: number; height: number };
+    if (picked.length) {
+      const rects = picked.flatMap((id) => subtree(id)).flatMap((id) => layout.topics.get(id)?.rect ?? []);
+      // a picked topic that is hidden (inside a folded zone) has no box
+      if (!rects.length) return;
+      const x1 = Math.min(...rects.map((r) => r.x));
+      const y1 = Math.min(...rects.map((r) => r.y));
+      const x2 = Math.max(...rects.map((r) => r.x + r.width));
+      const y2 = Math.max(...rects.map((r) => r.y + r.height));
+      frame = { x: x1 - PAD, y: y1 - PAD, width: x2 - x1 + 2 * PAD, height: y2 - y1 + 2 * PAD };
+    } else {
+      const c = this.viewport.toSheet(at?.x ?? this.canvas.clientWidth / 2, at?.y ?? this.canvas.clientHeight / 2);
+      frame = { x: c.x - 160, y: c.y - 100, width: 320, height: 200 };
+    }
+    // zones that lie inside the new one belong to it by where they lie; only topics go into `items`
+    const items = picked;
+    new PromptModal(this.app, t('zone.heading'), t('zone.default'), (v) => this.exec(() => compositeCommand('Add zone', [addZone(this.sheetId, { title: v.trim(), frame, items }), adoptInZones(this.sheetId, items)]))).open();
+  }
+
   private deleteObject(o: ObjectSelection): void {
     this.objectSel = undefined;
-    if (o.kind === 'relationship') this.exec(() => removeRelationship(this.sheetId, o.id));
+    if (o.kind === 'zone') this.exec(() => removeZone(this.sheetId, o.id));
+    else if (o.kind === 'relationship') this.exec(() => removeRelationship(this.sheetId, o.id));
     else if (o.kind === 'boundary' && o.ownerId) this.exec(() => removeBoundary(this.sheetId, o.ownerId!, o.id));
     else if (o.kind === 'summary') {
       const owner = this.layout?.summaries.find((s) => s.id === o.id)?.ownerId;
@@ -1488,6 +1659,7 @@ export class MindMapView extends FileView {
 
   private canDrag(hit: Hit, pointerType: string): boolean {
     if (hit.kind === 'legend') return !!this.wb && !this.brainstorm && !!this.layout?.legend;
+    if (hit.kind === 'zone' || hit.kind === 'zone-grip') return !!this.wb && !this.brainstorm && !this.relationFrom && (pointerType === 'mouse' || this.objectSel?.id === hit.id);
     if (hit.kind !== 'topic' || this.brainstorm || this.relationFrom || !this.wb) return false;
     if (hit.id === this.currentSheet().rootTopic.id) return false;
     // On touch screens a drag pans unless the topic is already selected.
@@ -1505,6 +1677,38 @@ export class MindMapView extends FileView {
       this.svg.appendChild(ghost);
       legend.classList.add('mw-drag-source');
       this.drag = { ids: [], ghost, originals: [legend], drop: undefined, targetEl: undefined, dx: 0, dy: 0, legend: { x: this.layout.legend.x, y: this.layout.legend.y } };
+      return;
+    }
+    if (hit.kind === 'zone-grip' && this.svg) {
+      // the grip at the bottom right corner changes the size; the frame follows the pointer while it moves
+      const z = this.currentSheet().zones.find((x) => x.id === hit.id);
+      // the frame as drawn: a zone that fits its content is not the size the file says
+      const r = this.layout?.zones?.find((x) => x.id === hit.id)?.rect ?? (z ? zoneRect(z) : undefined);
+      if (!z || !r) return;
+      const ghost = activeDocument.createElementNS(SVG_NS, 'g');
+      ghost.classList.add('mw-drag-ghost', 'mw-no-pointer');
+      this.svg.appendChild(ghost);
+      this.selection.clear();
+      this.objectSel = { kind: 'zone', id: hit.id };
+      this.drag = { ids: [], ghost, originals: [], drop: undefined, targetEl: undefined, dx: 0, dy: 0, resize: { id: hit.id, width: r.width, height: r.height, lockRatio: z.extra.lockRatio === true } };
+      return;
+    }
+    if (hit.kind === 'zone' && this.svg) {
+      // the zone drags the floating topics and zones inside it along
+      const drawn = new Map((this.layout?.zones ?? []).map((z) => [z.id, z.rect]));
+      const members = zoneMembers(this.currentSheet(), hit.id, drawn);
+      const zoneEls = [hit.id, ...members.zones].map((id) => this.svg!.querySelector(`.mw-zone[data-zone-id="${CSS.escape(id)}"]`));
+      const topicEls = members.topics.map((id) => this.svg!.querySelector(`.mw-topic[data-topic-id="${CSS.escape(id)}"]`));
+      const originals = [...zoneEls, ...topicEls].filter((e): e is Element => !!e);
+      const ghost = activeDocument.createElementNS(SVG_NS, 'g');
+      ghost.classList.add('mw-drag-ghost', 'mw-no-pointer');
+      ghost.setAttribute('opacity', '0.6');
+      for (const e of originals) ghost.appendChild(e.cloneNode(true));
+      this.svg.appendChild(ghost);
+      for (const e of originals) e.classList.add('mw-drag-source');
+      this.selection.clear();
+      this.objectSel = { kind: 'zone', id: hit.id };
+      this.drag = { ids: [], ghost, originals, drop: undefined, targetEl: undefined, dx: 0, dy: 0, zone: hit.id };
       return;
     }
     if (hit.kind !== 'topic' || !this.svg || !this.controller) return;
@@ -1533,7 +1737,14 @@ export class MindMapView extends FileView {
     d.dx = dx;
     d.dy = dy;
     d.ghost.setAttribute('transform', `translate(${dx / this.viewport.scale} ${dy / this.viewport.scale})`);
-    if (d.legend) return;
+    if (d.resize) {
+      const { w, h } = this.resizedTo(d.resize, dx, dy);
+      const g = this.svg?.querySelector(`.mw-zone[data-zone-id="${CSS.escape(d.resize.id)}"]`);
+      g?.querySelector('.mw-zone-frame')?.setAttribute('width', String(w));
+      g?.querySelector('.mw-zone-frame')?.setAttribute('height', String(h));
+      return;
+    }
+    if (d.legend || d.zone) return;
     d.targetEl?.classList.remove('mw-drop-target');
     d.targetEl = undefined;
     d.drop = undefined;
@@ -1570,6 +1781,20 @@ export class MindMapView extends FileView {
     if (!d) return;
     const drop = d.drop;
     this.cleanupDrag();
+    if (d.resize) {
+      const { w, h } = this.resizedTo(d.resize, d.dx, d.dy);
+      const id = d.resize.id;
+      const at = this.layout?.zones?.find((z) => z.id === id)?.rect;
+      if (w !== d.resize.width || h !== d.resize.height) this.exec(() => resizeZone(this.sheetId, id, w, h, at));
+      else this.requestRender();
+      return;
+    }
+    if (d.zone) {
+      const k = this.viewport.scale;
+      const zone = d.zone;
+      if (Math.abs(d.dx) + Math.abs(d.dy) > 0) this.controller?.moveZoneBy(zone, d.dx / k, d.dy / k);
+      return;
+    }
     if (d.legend) {
       // stored relative to the center of the central topic, like XMind
       const root = this.layout?.topics.get(this.currentSheet().rootTopic.id);
@@ -1594,8 +1819,24 @@ export class MindMapView extends FileView {
     } else if (mods.alt) c.dropTopics(d.ids, { floating: pos });
   }
 
+  /** Size of a zone being resized after the pointer moved by `dx`, `dy` screen px; a zone with a fixed ratio keeps it. */
+  private resizedTo(r: NonNullable<DragState['resize']>, dx: number, dy: number): { w: number; h: number } {
+    const k = this.viewport.scale;
+    let w = Math.max(60, Math.round(r.width + dx / k));
+    let h = Math.max(60, Math.round(r.height + dy / k));
+    if (r.lockRatio) {
+      const ratio = r.height / r.width;
+      if (Math.abs(dx) >= Math.abs(dy)) h = Math.max(60, Math.round(w * ratio));
+      else w = Math.max(60, Math.round(h / ratio));
+    }
+    return { w, h };
+  }
+
   private dragCancel(): void {
+    const was = this.drag?.resize;
     if (this.drag) this.cleanupDrag();
+    // the frame was stretched while dragging: draw it as the model has it
+    if (was) this.requestRender();
   }
 
   private cleanupDrag(): void {
@@ -1962,6 +2203,10 @@ interface DragState {
   dy: number;
   /** Set when the marker legend is dragged: where its top-left corner was, in sheet coordinates. */
   legend?: { x: number; y: number };
+  /** Set when a zone is dragged: its id. */
+  zone?: string;
+  /** Set when a zone is resized at its grip: the size it had, and whether the ratio is fixed. */
+  resize?: { id: string; width: number; height: number; lockRatio: boolean };
 }
 
 function uniqueCopyPath(exists: (p: string) => boolean, folder: string, base: string): string {

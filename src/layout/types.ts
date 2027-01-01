@@ -89,6 +89,18 @@ export interface PlacedBoundary {
   rect: Rect;
 }
 
+/** A zone of the sheet (XMind 27): a framed area with a title bar, drawn under the topics it holds. */
+export interface PlacedZone {
+  id: string;
+  /** The frame; the title bar sits above its top edge. */
+  rect: Rect;
+  title: string;
+  /** Own style of the zone (`svg:fill`, `border-line-color`, `border-line-width`, `border-line-pattern`, `fo:color`). */
+  style: Record<string, unknown>;
+  /** The zone is folded: only the title bar is drawn. */
+  folded: boolean;
+}
+
 export interface PlacedSummary {
   id: string;
   ownerId: string;
@@ -122,6 +134,8 @@ export interface LayoutResult {
   topics: Map<string, PlacedTopic>;
   connectors: Connector[];
   boundaries: PlacedBoundary[];
+  /** Zones in file order; a later one is drawn over an earlier one. */
+  zones?: PlacedZone[];
   summaries: PlacedSummary[];
   /** Every table and grid of the sheet, in layout order (a table can be a branch of a map, so there may be several). */
   grids: PlacedGrid[];

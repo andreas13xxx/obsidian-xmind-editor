@@ -1,6 +1,7 @@
 import { SPREADSHEET_ID, spreadsheetColumns } from '../layout/spreadsheet';
 import { extendedStyle } from '../layout/grid';
-import type { ConnectorShape, LayoutResult, MeasureFn, MeasureOpts, PlacedGrid, PlacedTopic, Rect, Size, TopicRole } from '../layout/types';
+import type { ConnectorShape, LayoutResult, MeasureFn, MeasureOpts, PlacedGrid, PlacedTopic, PlacedZone, Rect, Size, TopicRole } from '../layout/types';
+import { ZONE_TITLE_GAP, ZONE_TITLE_HEIGHT } from '../layout/zones';
 import type { Point, Sheet, StyleProps, Topic, Workbook } from '../model/types';
 import { hasSkeleton, hasTopicTheme } from '../model/types';
 import { type TextWidthFn, DEFAULT_IMAGE, ICON, imageFit, layoutContent } from './content';
@@ -514,7 +515,7 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   if ((style.shape === 'underline' || style.shape === 'doubleUnderline') && !c.fixed && c.shape !== 'bracket' && axis !== 'v' && child.depth > 0 && shape !== 'fold') {
     const parentShape = parent ? resolveStyle(ctx.env, parent.topic, parent.role).shape : undefined;
     // an underlined parent sends its lines from the end of its own underline
-    const first = parent && (parentShape === 'underline' || parentShape === 'doubleUnderline') ? { ...(points[0] as Point), y: parent.rect.y + parent.rect.height } : (points[0] as Point);
+    const first = parent && parent.look !== 'card' && (parentShape === 'underline' || parentShape === 'doubleUnderline') ? { ...(points[0] as Point), y: parent.rect.y + parent.rect.height } : (points[0] as Point);
     const last = points[points.length - 1] as Point;
     const endY = child.rect.y + child.rect.height;
     if ((shape === 'rounded-elbow' || shape === 'elbow') && points.length !== 3) {
@@ -625,7 +626,7 @@ function drawConnector(ctx: DrawCtx, c: LayoutResult['connectors'][number]): SVG
   if (sub && parent && (lc === 'bight' || lc === 'roundedfold')) {
     const pr = parent.rect;
     const b = points[points.length - 1] as Point;
-    const parentUnder = ['underline', 'doubleUnderline'].includes(resolveStyle(ctx.env, parent.topic, parent.role).shape);
+    const parentUnder = parent.look !== 'card' && ['underline', 'doubleUnderline'].includes(resolveStyle(ctx.env, parent.topic, parent.role).shape);
     const a = { x: b.x >= pr.x + pr.width / 2 ? pr.x + pr.width : pr.x, y: parentUnder ? pr.y + pr.height : pr.y + pr.height / 2 };
     const mx = (a.x + b.x) / 2;
     points = [a, b];
@@ -724,6 +725,56 @@ function textEl(ctx: DrawCtx, props: StyleProps, x: number, y: number, text: str
   }
   t.textContent = text;
   return t;
+}
+
+/** A zone: a rounded frame with a filled title bar above its top edge (XMind 27). */
+function drawZone(ctx: DrawCtx, z: PlacedZone): SVGGElement {
+  const { doc, env } = ctx;
+  const props = resolveLineStyle(env, 'zone', z.style as StyleProps);
+  const line = isSet(props['border-line-color']) ? normColor(props['border-line-color']) : env.palette.accent;
+  const fill = isSet(props['svg:fill']) ? normColor(props['svg:fill']) : '#ffffff';
+  const g = el(doc, 'g', { class: z.folded ? 'mw-zone mw-zone-folded' : 'mw-zone', 'data-zone-id': z.id });
+  const r = z.rect;
+  if (!z.folded) {
+    // only the frame line and the title bar take the pointer: what lies inside the frame is for the topics and for panning
+    const frame = el(doc, 'rect', { class: 'mw-zone-frame', x: r.x, y: r.y, width: r.width, height: r.height, rx: 16, 'pointer-events': 'stroke' });
+    paint(frame, 'fill', fill);
+    lineAttrs(frame, line, toWidth(props['border-line-width'], 2), patternOf(props['border-line-pattern']));
+    g.appendChild(frame);
+  }
+  const size = toPx(props['fo:font-size'], 20);
+  const font = `normal 400 ${size}px ${env.baseFont}`;
+  const th = ZONE_TITLE_HEIGHT;
+  // the bar is as wide as its text and the fold button; a folded zone sits right on its place, with no frame under it
+  const want = Math.max(ctx.width(z.title || ' ', font) + 48 + 36, 76);
+  const bw = z.folded ? want : Math.min(r.width, want);
+  const top = z.folded ? r.y - th : r.y - th - ZONE_TITLE_GAP;
+  const tab = el(doc, 'rect', { class: 'mw-zone-title', x: r.x, y: top, width: bw, height: th, rx: 6 });
+  paint(tab, 'fill', line);
+  g.appendChild(tab);
+  if (z.title) {
+    const t = textEl(ctx, { ...props, 'fo:color': isSet(props['fo:color']) ? props['fo:color'] : '#ffffff' }, r.x + (bw - 36) / 2, top + th / 2 + size * 0.35, z.title, 'mw-zone-text');
+    t.setAttribute('font-size', String(+size.toFixed(2)));
+    g.appendChild(t);
+  }
+  // the fold button: a minus while the zone is open, a plus while it is folded
+  const cx = r.x + bw - 20;
+  const cy = top + th / 2;
+  const btn = el(doc, 'g', { class: 'mw-zone-fold', 'data-zone-fold': z.id });
+  btn.appendChild(el(doc, 'circle', { cx, cy, r: 9, fill: 'transparent', stroke: '#ffffff', 'stroke-width': 1.6 }));
+  btn.appendChild(el(doc, 'path', { d: z.folded ? `M${cx - 4} ${cy}H${cx + 4}M${cx} ${cy - 4}V${cy + 4}` : `M${cx - 4} ${cy}H${cx + 4}`, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.6, 'stroke-linecap': 'round' }));
+  g.appendChild(btn);
+  // the grip at the bottom right corner: shown while the zone is selected (see styles.css)
+  if (!z.folded) {
+    // hidden here so that an exported picture has no grip; the editor's stylesheet shows it on the selected zone
+    const grip = el(doc, 'g', { class: 'mw-zone-grip', 'data-zone-grip': z.id, display: 'none' });
+    const x = r.x + r.width;
+    const y = r.y + r.height;
+    grip.appendChild(el(doc, 'rect', { x: x - 14, y: y - 14, width: 22, height: 22, fill: 'transparent' }));
+    grip.appendChild(el(doc, 'path', { d: `M${x - 10} ${y - 2}L${x - 2} ${y - 10}M${x - 6} ${y - 2}L${x - 2} ${y - 6}`, fill: 'none', stroke: line, 'stroke-width': 2, 'stroke-linecap': 'round' }));
+    g.appendChild(grip);
+  }
+  return g;
 }
 
 function drawBoundary(ctx: DrawCtx, pb: LayoutResult['boundaries'][number]): SVGGElement {
@@ -1141,6 +1192,7 @@ function drawSheet(ctx: DrawCtx, svg: SVGSVGElement): void {
   const root = el(doc, 'g', { class: 'mw-content' });
   root.appendChild(handFilter(doc));
   const layers = {
+    zones: el(doc, 'g', { class: 'mw-layer mw-zones' }),
     boundaries: el(doc, 'g', { class: 'mw-layer mw-boundaries' }),
     connectors: el(doc, 'g', { class: 'mw-layer mw-connectors' }),
     summaries: el(doc, 'g', { class: 'mw-layer mw-summaries' }),
@@ -1153,7 +1205,7 @@ function drawSheet(ctx: DrawCtx, svg: SVGSVGElement): void {
   const onTop = (grid: PlacedGrid): boolean => grid.kind === 'tree-table' || (grid.kind === 'grid' && grid.look !== 'brainstorm');
   const gridOnTop = layout.grids.some(onTop);
   for (const grid of layout.grids) if (!onTop(grid)) root.appendChild(drawGrid(ctx, grid));
-  root.append(layers.boundaries, layers.connectors, layers.summaries, layers.topics, layers.relationships);
+  root.append(layers.zones, layers.boundaries, layers.connectors, layers.summaries, layers.topics, layers.relationships);
   for (const grid of layout.grids) {
     if (!onTop(grid)) continue;
     const gridLayer = drawGrid(ctx, grid);
@@ -1161,6 +1213,7 @@ function drawSheet(ctx: DrawCtx, svg: SVGSVGElement): void {
     root.appendChild(gridLayer);
   }
   if (gridOnTop) root.appendChild(floaters);
+  for (const z of layout.zones ?? []) layers.zones.appendChild(drawZone(ctx, z));
   for (const b of layout.boundaries) layers.boundaries.appendChild(drawBoundary(ctx, b));
   for (const c of layout.connectors) {
     const e = drawConnector(ctx, c);

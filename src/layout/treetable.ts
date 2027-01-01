@@ -64,6 +64,8 @@ interface Plan {
   rowY: number[];
   width: number;
   titleH: number;
+  /** Width of a title column at the left or right (0 for a title bar). */
+  titleW: number;
   bodyH: number;
   span: (c: Cell) => number;
 }
@@ -103,6 +105,15 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
     if (inner) {
       for (const c of cells) {
         if (!c.leaf || c.col === colCount - 1) colW[c.col] = Math.max(colW[c.col] as number, ctx.measure(c.topic, 'sub').width + INNER_PAD * 2);
+      }
+    }
+    // a table with the title at the left and no stored widths: XMind 27 fits every column to its texts (treetable in structures-xmind27.xmind)
+    const fit = left && !right && !inner;
+    if (fit) {
+      for (const c of cells) {
+        if (c.leaf && c.col !== colCount - 1) continue;
+        const role = c.col === 0 && titleRole === 'central' ? 'main' : 'sub';
+        if (c.topic.customWidth === undefined) colW[c.col] = Math.max(colW[c.col] as number, ctx.measure(c.topic, role).width + CELL_INSET * 2); // the text needs its inset, or it wraps
       }
     }
     for (let i = 0; i < colW.length; i++) if (!colW[i]) colW[i] = bottom ? (i === 0 ? BOTTOM_FIRST_COL_W : BOTTOM_COL_W) : left && !right ? LEFT_COL_W : DEFAULT_COL_W;
@@ -150,11 +161,12 @@ function plan(ctx: LayoutContext, topic: Topic, titleRole: TopicRole, left = fal
       y += h;
     }
 
-    const title = ctx.measure(topic, titleRole, { textWidth: Math.max(20, (left ? (right ? RIGHT_TITLE_W : LEFT_TITLE_W) : width) - CELL_INSET * 2) });
+    const titleW = !left ? 0 : right ? RIGHT_TITLE_W : fit ? ctx.measure(topic, titleRole).width + CELL_INSET * 4 : LEFT_TITLE_W;
+    const title = ctx.measure(topic, titleRole, { textWidth: Math.max(20, (left ? titleW : width) - CELL_INSET * 2) });
     // a left title is a column as high as the body (at least its own text)
     const minTitle = inner ? 0 : MIN_TITLE_H;
     const titleH = left ? Math.max(minTitle, title.height, y) : Math.max(bottom && !inner ? BOTTOM_TITLE_H : minTitle, title.height);
-    return { cells, colCount, colW, colX, rowH, rowY, width, titleH, bodyH: y, span };
+    return { cells, colCount, colW, colX, rowH, rowY, width, titleH, titleW, bodyH: y, span };
 }
 
 function makeEngine(ids: string[], left: boolean, titleRight = false, bottom = false): LayoutEngine {
@@ -163,13 +175,12 @@ function makeEngine(ids: string[], left: boolean, titleRight = false, bottom = f
   /** The whole table (title bar and body), so a parent structure can reserve the room. */
   size(ctx: LayoutContext, topic: Topic, role: TopicRole) {
     const p = plan(ctx, topic, role, left, titleRight, bottom);
-    return left ? { width: (titleRight ? RIGHT_TITLE_W : LEFT_TITLE_W) + p.width, height: p.titleH } : { width: p.width, height: p.titleH + p.bodyH };
+    return left ? { width: p.titleW + p.width, height: p.titleH } : { width: p.width, height: p.titleH + p.bodyH };
   },
   /** `origin` is the centre of the whole table. */
   layout(ctx: LayoutContext, topic: Topic, origin: Point): void {
     const titleRole = ctx.result.topics.get(topic.id)?.role ?? 'central';
-    const { cells, colX, rowH, rowY, width, titleH, bodyH, span } = plan(ctx, topic, titleRole, left, titleRight, bottom);
-    const tw = left ? (titleRight ? RIGHT_TITLE_W : LEFT_TITLE_W) : 0;
+    const { cells, colX, rowH, rowY, width, titleH, titleW: tw, bodyH, span } = plan(ctx, topic, titleRole, left, titleRight, bottom);
     const totalW = width + tw;
     const totalH = left ? titleH : titleH + bodyH;
     const x0 = origin.x - totalW / 2;

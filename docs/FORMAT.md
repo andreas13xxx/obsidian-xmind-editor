@@ -23,7 +23,19 @@ Mapped: `id`, `title`, `rootTopic`, `relationships`, `theme`, `style`, `zones` (
 Extra (seen): `class:"sheet"`, `revisionId`, `topicOverlapping:"overlap"`, `arrangeableLayerOrder` (ids), `labelSortOrder`,
 `extensions` (`org.xmind.ui.skeleton.structure.style` with `centralTopic`/`mainTopic` structure ids), `topicPositioning`,
 `compactLayoutModeLevel`, `legend{visibility,position}`.
-Not seen in any sheet: `zones` contents (all `[]`).
+`zones[]` (read from the code of XMind 27, not from a saved file; `test/suite/zones.xmind`): `{ id, title, position{x,y} (top left), size{width,height},
+items[] (ids of floating topics), style{properties}, folded, lockRatio, autoFitContent }`. A topic belongs to one zone. There is no zone in a zone in the
+file: `items` name topics only, and XMind 27 hid the inner zones (and their topics) of a file that listed zone ids in `items` or lay the inner ones before the
+outer one. The sheet's `arrangeableLayerOrder` is the drawing order of the free items, bottom first: the central topic, then the zones (an outer zone before the
+zones inside its frame), then floating topics that are in no zone; the topics of a zone follow their zone and are not listed. The plugin writes that order when
+it adds a zone. A zone inside another one is only where the frames lie: moving the outer zone moves the inner ones and their topics, and a folded zone hides
+them. The plugin draws the frame and title bar from `position`/`size`/`title`/`style` (theme role `zone`). Editing: toolbar button "Zone" (round the selected
+floating topics, else an empty zone in the middle of the view), right click on the canvas, drag the title bar or frame line to move the zone with its topics,
+double click to rename, Delete removes the zone and keeps its topics. A grip at the bottom right corner of the selected zone changes its size (`lockRatio`
+keeps the ratio; resizing by hand ends `autoFitContent`). The button on the title bar folds the zone: only the bar stays and the topics inside are hidden. A
+floating topic that is dropped, or made by double click, inside a zone joins the smallest zone round it, and leaves a zone it is dragged out of. A zone with
+`autoFitContent` is drawn round its topics at any time (XMind 27 does the same); the size in the file is used only when it has no visible topic, and is not
+updated.
 
 ## Topic
 Mapped: `id`, `title`, `attributedTitle` (spans `{text, fo:*...}` -> `titleSpans`), `structureClass`, `branch:"folded"` -> `folded`,
@@ -74,3 +86,9 @@ Own layouts: `tree.right|left.btt` and `timeline.vertical.btt` (head at the bott
 Unknown to XMind itself (it draws a plain map): `timeline.horizontal.up|down|rtl`, `timeline.sided.horizontal.rtl`, `timeline.through.vertical.btt`, `timeline.through.symmetric.vertical(.btt)` (not yet seen as screenshots: `timeline.through.*`, `treetable.bottomtitle`).
 `grid.brainstorming.root` (XMind 27 screenshot): grey cells 430x400, the title 55px below the top edge, sub-topics as boxes of at least 164x45 with a black shadow, 30px apart, wrapping left to right. Unverified: whether XMind draws the root title, and the exact wrap rule for boxes with children.
 Maps whose central topic uses `roundedElbow` lines (Projekt Werbung2.xmind): all main-topic lines leave one trunk through the centre of the central topic, drawn with the central topic's line width.
+
+## Topic tools seen in the code of XMind 27 (`test/suite/extras.xmind`)
+- Topic link: `href: "xmind:#<id of a topic or sheet>"`.
+- Audio note: extension `org.xmind.ui.audionotes`, `content: null`, `resources: ["xap:resources/<file>"]`. Drawn as a microphone mark; a click plays it (and stops it).
+- Math equation: extension `org.xmind.ui.mathJax` with `content: { content: "<LaTeX>" }`, plus the picture XMind drew from it as the topic's `image`. The plugin shows the picture and keeps the LaTeX; it does not render LaTeX itself.
+- Sticker: how XMind stores it is not verified; the sample uses a floating topic with a picture and no text.

@@ -13,10 +13,12 @@ import { build, flowSpec, place } from './flow';
 import { DEFAULT_STRUCTURE, getEngine, newContext, registerEngine } from './registry';
 import type { FlowSpec, InternalContext } from './registry';
 import type { LayoutOptions, LayoutResult, Side } from './types';
+import { hiddenByZones, placeZones, ZONE_TITLE_GAP, ZONE_TITLE_HEIGHT } from './zones';
 
 export { registerEngine } from './registry';
 export { neighbor } from './nav';
 export { gridColumns } from './grid';
+export { zoneRect } from './zones';
 export type * from './types';
 
 for (const e of BUILTIN_ENGINES) registerEngine(e);
@@ -180,11 +182,37 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
   }
 
   const r = ctx.result;
+  // a folded zone hides the topics inside it (and what hangs on them), like a folded branch does
+  // zones as drawn (one that fits its content is drawn from its topics) decide which zones lie inside a folded one
+  const placedZones = placeZones(sheet, r.topics);
+  const hidden = hiddenByZones(sheet, new Map(placedZones.map((z) => [z.id, z.rect])));
+  if (hidden.topics.size) {
+    const gone = new Set(hidden.topics);
+    for (let more = true; more; ) {
+      more = false;
+      for (const [id, t] of r.topics) {
+        if (!gone.has(id) && t.parentId && gone.has(t.parentId)) {
+          gone.add(id);
+          more = true;
+        }
+      }
+    }
+    for (const id of gone) r.topics.delete(id);
+    r.connectors = r.connectors.filter((c) => !gone.has(c.fromId) && !gone.has(c.toId));
+    r.boundaries = r.boundaries.filter((b) => !gone.has(b.ownerId));
+    r.summaries = r.summaries.filter((s) => !gone.has(s.ownerId) && !gone.has(s.topicId));
+  }
   const rects: Rect[] = [...[...r.topics.values()].map((t) => t.rect), ...r.boundaries.map((b) => b.rect)];
   for (const s of r.summaries) {
     for (const p of s.bracket) rects.push({ x: p.x, y: p.y, width: 0, height: 0 });
   }
   for (const g of r.grids) rects.push(g.rect);
+  const zones = placedZones.filter((z) => !hidden.zones.has(z.id));
+  if (zones.length) {
+    r.zones = zones;
+    // a folded zone is only its title bar
+    for (const z of zones) rects.push({ x: z.rect.x, y: z.rect.y - ZONE_TITLE_HEIGHT - ZONE_TITLE_GAP, width: z.rect.width, height: (z.folded ? 0 : z.rect.height) + ZONE_TITLE_HEIGHT + ZONE_TITLE_GAP });
+  }
   const legend = legendOf(sheet);
   const rootRect = r.topics.get(root.id)?.rect;
   if (legend && rootRect) {

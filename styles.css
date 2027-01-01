@@ -63,6 +63,7 @@
 .mw-root .mw-svg:not(.mw-readonly) .mw-topic,
 .mw-root .mw-svg:not(.mw-readonly) .mw-relationship,
 .mw-root .mw-svg:not(.mw-readonly) .mw-boundary,
+.mw-root .mw-svg:not(.mw-readonly) .mw-zone,
 .mw-root .mw-svg:not(.mw-readonly) .mw-summary {
   cursor: pointer;
 }
@@ -96,9 +97,25 @@
 
 .mw-root .mw-relationship.mw-selected .mw-rel-line,
 .mw-root .mw-boundary.mw-selected .mw-boundary-shape,
+.mw-root .mw-zone.mw-selected .mw-zone-frame,
+.mw-root .mw-zone.mw-selected .mw-zone-title,
 .mw-root .mw-summary.mw-selected {
   stroke: var(--interactive-accent);
   filter: drop-shadow(0 0 3px var(--interactive-accent));
+}
+
+/* The grip at the corner of a zone: only on the selected zone. */
+.mw-root .mw-zone-grip {
+  display: none;
+  cursor: nwse-resize;
+}
+
+.mw-root .mw-zone.mw-selected .mw-zone-grip {
+  display: inline;
+}
+
+.mw-root .mw-zone-fold {
+  cursor: pointer;
 }
 
 .mw-root .mw-fold {
@@ -1006,3 +1023,9 @@
 .mw-task-link-type { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .mw-task-link-add { display: flex; align-items: center; gap: var(--size-2-2); }
 .mw-task-link-add select:first-child { flex: 1; min-width: 0; }
+
+.mw-formula-probe {
+  position: absolute;
+  visibility: hidden;
+  color: #000;
+}

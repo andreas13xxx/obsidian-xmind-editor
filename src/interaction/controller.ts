@@ -1,6 +1,9 @@
 import type { LayoutResult, Side } from '../layout/index';
+import type { ZoneFrame } from '../model/index';
 import {
   addBoundary,
+  adoptInZones,
+  moveZone,
   addChild,
   addFloatingTopic,
   addParent,
@@ -473,21 +476,43 @@ export class EditorController {
       this.cb.notify(this.msg.rootMove);
       return;
     }
-    if (this.exec(moveTopics(this.getSheetId(), topicIds, drop))) {
+    const sheetId = this.getSheetId();
+    const move = moveTopics(sheetId, topicIds, drop);
+    // a topic let go on a zone joins that zone
+    if (this.exec('floating' in drop ? compositeCommand('Move topics', [move, adoptInZones(sheetId, topicIds, this.zoneFrames())]) : move)) {
       this.selection.set(topicIds);
     }
     this.render();
   }
 
+  /** The zones as drawn (a zone that fits its content is drawn from its topics), as the model's ops need them. */
+  private zoneFrames(): Map<string, ZoneFrame> {
+    const out = new Map<string, ZoneFrame>();
+    for (const z of this.cb.getLayout().zones ?? []) {
+      out.set(z.id, z.rect);
+    }
+    return out;
+  }
+
+  /** A zone was dragged: it moves with its topics and the zones that lie inside it. */
+  moveZoneBy(zoneId: string, dx: number, dy: number): void {
+    this.exec(moveZone(this.getSheetId(), zoneId, dx, dy, this.zoneFrames()));
+    this.render();
+  }
+
   /** A floating topic was dragged to a new place. */
   moveFloating(topicId: string, position: Point): void {
-    this.exec(moveTopic(this.getSheetId(), topicId, { floating: position }));
+    const sheetId = this.getSheetId();
+    this.exec(compositeCommand('Move topic', [moveTopic(sheetId, topicId, { floating: position }), adoptInZones(sheetId, [topicId], this.zoneFrames())]));
     this.render();
   }
 
   /** Double click on empty canvas: new floating topic. */
   createFloating(position: Point): void {
-    this.addAndEdit(addFloatingTopic(this.getSheetId(), position));
+    const sheetId = this.getSheetId();
+    const add = addFloatingTopic(sheetId, position);
+    // a topic made inside a zone joins that zone
+    this.addAndEdit(Object.assign(compositeCommand('Add floating topic', [add, adoptInZones(sheetId, [add.topicId], this.zoneFrames())]), { topicId: add.topicId }));
   }
 
   /** Sets a task's progress (e.g. from a checkbox on the topic). */

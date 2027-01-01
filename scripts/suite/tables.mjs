@@ -42,15 +42,20 @@ sheets.push(sheet('Raster ohne Spaltenzahl', T('Raster', {}, Array.from({ length
 sheets.push(sheet('Raster mit Zellstilen', T('Raster 4 Spalten', { extensions: [gridStyle({ 'grid-number-of-columns': '4', 'grid-cell-border-line-width': '1pt', 'grid-cell-border-line-pattern': 'dash' })] },
   Array.from({ length: 8 }, (_, i) => T(i % 3 ? `Zelle ${i + 1}` : '', { extensions: [gridStyle({ 'grid-cell-content-align': i % 2 ? 'center' : 'top-left', 'grid-cell-fill-pattern': i % 4 ? 'none' : 'solid' })] }))), `${P}grid`));
 {
-  const root = T('Zeitplan', { customWidth: 600, extensions: [gridStyle({ 'grid-number-of-columns': '3' })] }, Array.from({ length: 6 }, () => T('', { extensions: [gridStyle({ 'grid-cell-content-align': 'center', 'grid-cell-fill-pattern': 'none' })] })));
+  // a plan: three months as columns, two rows of tasks; month labels and bars are floating topics BELOW the grid, since
+  // XMind 27 pushes floating topics off the grid (the first version put the bars into the rows: XMind moved them below)
+  const task = (title) => T(title, { extensions: [gridStyle({ 'grid-cell-content-align': 'center', 'grid-cell-fill-pattern': 'none' })] });
+  const root = T('Zeitplan', { customWidth: 600, extensions: [gridStyle({ 'grid-number-of-columns': '3' })] }, ['Ziele', 'Entwurf', 'Test', 'Team', 'Bau', 'Start'].map(task));
+  const bar = (title, x, y, fill, color) => T(title, { position: { x, y }, customWidth: 420, style: { id: id(), properties: { 'svg:fill': fill, 'fill-pattern': 'solid', ...(color && { 'fo:color': color }) } } });
+  // a column is about 216 wide, the grid ends about 210 below the title's centre; positions are box centres
   root.children.detached = [
-    T('Jan', { position: { x: -200, y: 230 }, customWidth: 100 }),
-    T('Feb', { position: { x: 0, y: 230 }, customWidth: 100 }),
-    T('Mär', { position: { x: 200, y: 230 }, customWidth: 100 }),
-    T('Planung', { position: { x: -100, y: 90 }, customWidth: 380, style: { id: id(), properties: { 'svg:fill': '#1F3C88', 'fo:color': '#ffffff', 'fill-pattern': 'solid' } } }),
-    T('Umsetzung', { position: { x: 100, y: 170 }, customWidth: 380, style: { id: id(), properties: { 'svg:fill': '#E46D57', 'fill-pattern': 'solid' } } }),
+    T('Jan', { position: { x: -216, y: 250 }, customWidth: 100 }),
+    T('Feb', { position: { x: 0, y: 250 }, customWidth: 100 }),
+    T('Mär', { position: { x: 216, y: 250 }, customWidth: 100 }),
+    bar('Planung', -108, 305, '#1F3C88', '#ffffff'),
+    bar('Umsetzung', 108, 360, '#E46D57'),
   ];
-  sheets.push(sheet('Raster mit Balken', root, `${P}grid`));
+sheets.push(sheet('Raster mit Balken', root, `${P}grid`));
 }
 sheets.push(sheet('Brainstorming', T('Ideen', { extensions: [gridStyle({ 'grid-number-of-columns': '2' })] }, [
   T('Gruppe 1', {}, [T('Idee a'), T('Idee b'), T('Idee c'), T('Idee d')]),
