@@ -14,6 +14,7 @@ function setup(wb: Workbook = makeWorkbook(), extra: Partial<ControllerCallbacks
     requestRender: vi.fn(),
     startInlineEdit: vi.fn(),
     openNoteEditor: vi.fn(),
+    openTaskEditor: vi.fn(),
     openLinkPicker: vi.fn(),
     notify: vi.fn(),
     ...extra,

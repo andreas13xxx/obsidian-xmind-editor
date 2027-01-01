@@ -1,7 +1,7 @@
 import { Notice, normalizePath } from 'obsidian';
 import type { App, TFile } from 'obsidian';
 import { t } from '../i18n';
-import { exportPng, exportSvg, toMarkdown } from './deps';
+import { exportPng, exportSvg, svgToPng, toMarkdown } from './deps';
 import type { LayoutResult, Sheet, Workbook } from './deps';
 import { errorMessage, isDarkTheme, toArrayBuffer } from './host';
 
@@ -39,6 +39,21 @@ export async function exportSheet(app: App, file: TFile, wb: Workbook, sheet: Sh
     return path;
   } catch (e) {
     console.error('[map-weaver] export failed', e);
+    new Notice(t('notice.exportFailed', { reason: errorMessage(e) }));
+    return undefined;
+  }
+}
+
+/** Writes the Gantt chart (a standalone SVG of the given size) as `<map> - Gantt.png` next to the map file. */
+export async function exportGanttImage(app: App, file: TFile, markup: string, width: number, height: number): Promise<string | undefined> {
+  try {
+    const path = normalizePath(uniquePath((p) => app.vault.getAbstractFileByPath(p) !== null, file.parent?.path ?? '', `${file.basename} - Gantt`, 'png'));
+    const blob = await svgToPng(markup, width, height);
+    await app.vault.createBinary(path, await blob.arrayBuffer());
+    new Notice(t('notice.exported', { path }));
+    return path;
+  } catch (e) {
+    console.error('[map-weaver] Gantt export failed', e);
     new Notice(t('notice.exportFailed', { reason: errorMessage(e) }));
     return undefined;
   }

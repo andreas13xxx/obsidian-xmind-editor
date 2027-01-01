@@ -36,7 +36,7 @@ export function plannedTaskOf(t: Topic): PlannedTask | undefined {
   const kids = t.children.attached.filter(isPlannedTask);
   const progress = kids.length ? kids.reduce((s, k) => s + (plannedTaskOf(k)?.progress ?? 0), 0) / kids.length : own;
   // a summary task runs from its first sub-task's start to its last one's end (XMind 27: "Projekt" 1 to 18 February,
-  // 17 days, whatever its own fields say)
+  // 18 days, whatever its own fields say; XMind shows a stale 17 when it opens the file, until its Gantt view corrects it)
   const kidTasks = kids.map(plannedTaskOf).filter((k): k is PlannedTask => k?.start !== undefined);
   const summary = kidTasks.length > 0;
   const start = summary ? Math.min(...kidTasks.map((k) => k.start as number)) : num(f['start']);

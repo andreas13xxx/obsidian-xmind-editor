@@ -121,10 +121,13 @@ export class MenuItem {
 export class Modal extends Component {
   contentEl: HTMLElement;
   titleEl: HTMLElement;
+  modalEl: HTMLElement;
   constructor(public app: unknown) {
     super();
     this.contentEl = document.createElement('div');
     this.titleEl = document.createElement('div');
+    this.modalEl = document.createElement('div');
+    this.modalEl.append(this.titleEl, this.contentEl);
   }
   open(): void {
     this.onOpen();
@@ -210,6 +213,8 @@ interface DomOpts {
   text?: string;
   attr?: Record<string, string | number | boolean | null>;
   type?: string;
+  value?: string;
+  placeholder?: string;
 }
 
 function applyOpts(el: HTMLElement, o?: DomOpts | string): void {
@@ -221,6 +226,8 @@ function applyOpts(el: HTMLElement, o?: DomOpts | string): void {
   if (o.cls) el.className = Array.isArray(o.cls) ? o.cls.join(' ') : o.cls;
   if (o.text !== undefined) el.textContent = o.text;
   if (o.type) el.setAttribute('type', o.type);
+  if (o.value !== undefined) el.setAttribute('value', o.value);
+  if (o.placeholder !== undefined) el.setAttribute('placeholder', o.placeholder);
   for (const [k, v] of Object.entries(o.attr ?? {})) if (v !== null) el.setAttribute(k, String(v));
 }
 

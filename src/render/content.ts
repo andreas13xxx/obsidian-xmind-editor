@@ -326,6 +326,10 @@ export function layoutContent(input: ContentInput, width: TextWidthFn): ContentL
       markerSpecs.unshift({ x: 0, y: 0, size: Math.round(style.fontSize * (role === 'central' ? 1.15 : 1.05)), id: undefined, priorityBadge: planned.priority });
     } else if (topic.task?.progress !== undefined && planned?.start === undefined) markerSpecs.unshift({ x: 0, y: 0, size: ICON, id: undefined, progress: topic.task.progress });
   }
+  // a topic with its own task marker (tasks.xmind "Haupt 2 mit Marker") keeps it, and XMind 27 draws the "P2" badge after it
+  if (hasTaskMarker && planned?.priority !== undefined) {
+    markerSpecs.push({ x: 0, y: 0, size: Math.round(style.fontSize * (role === 'central' ? 1.15 : 1.05)), id: undefined, priorityBadge: planned.priority });
+  }
   const inds = indicatorsOf(topic);
   const markersW = markerSpecs.length && input.markersAside === undefined ? markerSpecs.reduce((sum, m) => sum + m.size, 0) + (markerSpecs.length - 1) * 2 + GAP : 0;
   const indW = inds.length ? inds.length * ICON + (inds.length - 1) * 2 + GAP : 0;

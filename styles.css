@@ -834,7 +834,7 @@
   background-position: var(--mw-dot-x, 0) var(--mw-dot-y, 0);
 }
 
-/* ---- Gantt chart (read-only), colours of XMind 27's chart ---- */
+/* ---- Gantt chart, colours of XMind 27's chart ---- */
 .mw-gantt-modal {
   width: min(96vw, 1400px);
   max-width: none;
@@ -842,6 +842,36 @@
 .mw-gantt {
   overflow: auto;
   max-height: 75vh;
+}
+/* moved or resized by the user: the chart fills the modal */
+.mw-gantt-modal.is-floating {
+  position: fixed;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mw-gantt-modal.is-floating .modal-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mw-gantt-modal.is-floating .mw-gantt {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+.mw-frame-handle { cursor: move; user-select: none; }
+.mw-frame-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--text-faint) 50%, var(--text-faint) 58%, transparent 58%, transparent 72%, var(--text-faint) 72%, var(--text-faint) 80%, transparent 80%);
 }
 .mw-gantt-svg {
   display: block;
@@ -948,3 +978,31 @@
 .mw-struct-menu .mw-struct-more {
   color: var(--text-muted);
 }
+
+/* ---- Gantt editing: ghost bar, handles, link dot ---- */
+.mw-gantt-rowhit { fill: transparent; }
+.mw-gantt-bar { cursor: grab; }
+.mw-gantt-handle { fill: transparent; cursor: ew-resize; }
+.mw-gantt-link-bridge { fill: transparent; }
+.mw-gantt-link-handle { fill: var(--interactive-accent); cursor: crosshair; opacity: 0; }
+.mw-gantt-bar:hover .mw-gantt-link-handle { opacity: 1; }
+.mw-gantt-ghost { fill: var(--interactive-accent); fill-opacity: 0.25; stroke: var(--interactive-accent); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+.mw-gantt-ghost-line { stroke: var(--interactive-accent); stroke-width: 2; pointer-events: none; }
+
+/* ---- task window ---- */
+.mw-task-modal { width: min(92vw, 520px); }
+.mw-task-modal.is-floating { display: flex; flex-direction: column; }
+.mw-task-modal.is-floating .modal-content { flex: 1; min-height: 0; overflow: auto; }
+.mw-task-row { display: flex; align-items: flex-start; gap: var(--size-4-3); padding: var(--size-2-2) 0; border-bottom: 1px solid var(--background-modifier-border); }
+.mw-task-label { flex: 0 0 9em; color: var(--text-muted); padding-top: 4px; }
+.mw-task-field { flex: 1; display: flex; align-items: center; gap: var(--size-2-3); flex-wrap: wrap; min-width: 0; }
+.mw-task-field input[type='text'], .mw-task-field input[type='date'] { flex: 1; min-width: 0; }
+.mw-task-field input[type='number'] { width: 5em; }
+.mw-task-unit { color: var(--text-muted); }
+.mw-task-note { color: var(--text-muted); font-size: var(--font-ui-small); padding: var(--size-2-2) 0; }
+.mw-task-links { flex: 1; display: flex; flex-direction: column; gap: var(--size-2-2); min-width: 0; }
+.mw-task-link { display: flex; align-items: center; gap: var(--size-2-3); }
+.mw-task-link-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mw-task-link-type { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.mw-task-link-add { display: flex; align-items: center; gap: var(--size-2-2); }
+.mw-task-link-add select:first-child { flex: 1; min-width: 0; }

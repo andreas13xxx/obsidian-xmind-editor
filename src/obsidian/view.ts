@@ -13,6 +13,7 @@ import { NoteModal } from '../features/note-modal';
 import { PromptModal } from '../features/prompt-modal';
 import { renderSheetTabs } from '../features/sheet-tabs';
 import { GanttModal } from '../features/gantt';
+import { TaskModal } from '../features/task-modal';
 import { renderOutline } from '../features/outline-view';
 import { renderSidebar } from '../features/sidebar';
 import type { ObjectModel } from '../features/sidebar';
@@ -64,6 +65,11 @@ import {
   renameSheet,
   reorderSheet,
   setCustomWidth,
+  setPlans,
+  shiftPlanned,
+  removePlan,
+  predecessorsOf,
+  wouldCycle,
   setObjectStyle,
   setNumbering,
   numberingTargets,
@@ -80,7 +86,7 @@ import {
   connectorPath,
 } from './deps';
 import type { ClipboardPayload, EditCommandStack, LayoutResult, SheetRendererEx, Topic, Workbook } from './deps';
-import { exportSheet } from './export';
+import { exportGanttImage, exportSheet } from './export';
 import type { ExportKind } from './export';
 import { EXTENSION, VIEW_TYPE, bytesEqual, errorMessage, isDarkTheme, toArrayBuffer } from './host';
 import type { MapWeaverContext } from './host';
@@ -369,6 +375,7 @@ export class MindMapView extends FileView {
         requestRender: () => this.requestRender(),
         startInlineEdit: (id, opts) => this.startInlineEdit(id, opts),
         openNoteEditor: (id) => this.openNoteEditor(id),
+        openTaskEditor: (id) => this.openTaskEditor(id),
         openLinkPicker: (id) => this.openLinkPicker(id),
         notify: (m) => new Notice(m),
         isEditing: () => !!this.editor?.isOpen || !!this.brainstorm,
@@ -596,6 +603,7 @@ export class MindMapView extends FileView {
       { sep: true },
       { id: 'marker', icon: 'smile-plus', label: t('toolbar.marker'), onClick: (b) => this.openMarkers(b) },
       { id: 'note', icon: 'sticky-note', label: t('toolbar.note'), onClick: run(CMD.editNote) },
+      { id: 'task', icon: 'clipboard-check', label: t('toolbar.task'), onClick: run(CMD.editTask) },
       { id: 'link', icon: 'link', label: t('toolbar.link'), onClick: run(CMD.editLink) },
       { id: 'structure', icon: 'network', label: t('toolbar.structure'), onClick: (b) => this.openStructureMenu(b) },
       { id: 'style', icon: 'palette', label: t('toolbar.style'), onClick: (b) => this.openStyle(b) },
@@ -718,9 +726,18 @@ export class MindMapView extends FileView {
     }, focus, caret);
   }
 
-  /** Read-only Gantt chart of the current sheet's planned tasks. */
+  /** Gantt chart of the current sheet's planned tasks; its drags and the task window edit the plan. */
   openGantt(): void {
-    if (this.wb) new GanttModal(this.app, this.currentSheet().rootTopic).open();
+    if (!this.wb) return;
+    const file = this.file;
+    const sid = this.sheetId;
+    new GanttModal(this.app, this.currentSheet().rootTopic, {
+      shift: (id, days) => this.exec(() => shiftPlanned(sid, id, days)),
+      resize: (id, patch) => this.exec(() => setPlans(sid, [{ id, patch }])),
+      link: (pred, succ) => this.linkTasks(pred, succ),
+      openTask: (id, done) => this.openTaskEditor(id, done),
+      ...(file ? { saveImage: (markup: string, w: number, h: number) => void exportGanttImage(this.app, file, markup, w, h) } : {}),
+    }).open();
   }
 
   private renderSidebarNow(): void {
@@ -944,7 +961,7 @@ export class MindMapView extends FileView {
     const live = !!this.wb;
     // map-only tools need the canvas, which the outline hides
     const onMap = live && !this.outlineOn;
-    for (const id of ['child', 'sibling', 'relationship', 'boundary', 'summary', 'marker', 'note', 'link', 'structure', 'style', 'brainstorm', 'export']) tb.setDisabled(id, !onMap);
+    for (const id of ['child', 'sibling', 'relationship', 'boundary', 'summary', 'marker', 'note', 'task', 'link', 'structure', 'style', 'brainstorm', 'export']) tb.setDisabled(id, !onMap);
     for (const id of ['save', 'gantt', 'outline']) tb.setDisabled(id, !live);
     tb.setDisabled('undo', !live || !this.stack?.canUndo());
     tb.setDisabled('redo', !live || !this.stack?.canRedo());
@@ -1388,6 +1405,7 @@ export class MindMapView extends FileView {
         menu.addItem((i) => i.setTitle(t('menu.addParent')).setIcon('arrow-up').onClick(run(CMD.addParent)));
         menu.addSeparator();
         menu.addItem((i) => i.setTitle(t('menu.note')).setIcon('sticky-note').onClick(run(CMD.editNote)));
+        menu.addItem((i) => i.setTitle(t('menu.task')).setIcon('clipboard-check').onClick(run(CMD.editTask)));
         menu.addItem((i) => i.setTitle(t('menu.link')).setIcon('link').onClick(run(CMD.editLink)));
         if (topic?.href) {
           menu.addItem((i) => i.setTitle(t('menu.openLink')).setIcon('external-link').onClick(() => this.openHref(topic.href)));
@@ -1729,6 +1747,32 @@ export class MindMapView extends FileView {
       },
     });
     this.editor = handle;
+  }
+
+  /** XMind 27's task window for a topic; `done` runs when it is closed (the Gantt chart redraws then). */
+  private openTaskEditor(topicId: string, done?: () => void): void {
+    if (!this.wb || !findTopic(this.currentSheet(), topicId)) return;
+    const sid = this.sheetId;
+    new TaskModal(
+      this.app,
+      this.currentSheet(),
+      topicId,
+      (r) => {
+        if (r.kind === 'remove') this.exec(() => removePlan(sid, topicId));
+        else this.exec(() => setPlans(sid, r.entries));
+      },
+      { ...(done ? { onClosed: done } : {}) },
+    ).open();
+  }
+
+  /** `pred` finishes before `succ` starts (drag in the Gantt chart). */
+  private linkTasks(pred: string, succ: string): void {
+    const sheet = this.currentSheet();
+    const target = findTopic(sheet, succ);
+    if (!target) return;
+    if (predecessorsOf(target).some((d) => d.id === pred)) return void new Notice(t('task.linkExists'));
+    if (wouldCycle(sheet, pred, succ)) return void new Notice(t('task.cycle'));
+    this.exec(() => setPlans(this.sheetId, [{ id: succ, patch: { predecessors: [...predecessorsOf(target), { type: 'FS', id: pred }] } }]));
   }
 
   private openNoteEditor(topicId: string): void {

@@ -1,6 +1,8 @@
 import { findSheet } from '../commands';
 import type { SheetCommand } from '../stack';
-import { getTopic, parentOf, walk } from '../tree';
+import { applyPlan, cascadeIds, predecessorsOf, propagate, refreshSummaries, shiftPlan } from '../plan';
+import type { PlanPatch } from '../plan';
+import { findTopic, getTopic, parentOf, walk } from '../tree';
 import type { Command } from '../commands';
 import type { Notes, Sheet, StyleProps, Task, Topic, TopicImage, TitleSpan } from '../types';
 import { sheetEdit, topicsEdit } from './util';
@@ -251,6 +253,71 @@ export function setTask(sheetId: string, topicId: string, task: Task | undefined
     if (task) t.task = structuredClone(task);
     else delete t.task;
   });
+}
+
+/** Everything a plan edit of `ids` may change: the tasks, their sub-tasks, the tasks that wait for them, the summaries above. */
+function planScopes(sheet: Sheet, ids: readonly string[]): Array<{ id: string; level: 'own' }> {
+  return [...cascadeIds(sheet, ids)].map((id) => ({ id, level: 'own' as const }));
+}
+
+/** The tasks an edit starts from: the edited ones and the predecessors it names (a new link may push its successor). */
+function seedsOf(entries: ReadonlyArray<{ id: string; patch: PlanPatch }>): string[] {
+  return [...new Set(entries.flatMap((e) => [e.id, ...(e.patch.predecessors ?? []).map((d) => d.id)]))];
+}
+
+/**
+ * Edits the plan of several tasks at once (XMind 27's task window: the task's own fields and the links to other tasks;
+ * one undo step). The summary tasks above them are written again from their sub-tasks.
+ */
+export function setPlans(sheetId: string, entries: ReadonlyArray<{ id: string; patch: PlanPatch }>, now?: number): Command {
+  return sheetEdit(
+    'Edit task',
+    sheetId,
+    (sheet) => planScopes(sheet, seedsOf(entries)),
+    (sheet) => {
+      for (const e of entries) applyPlan(getTopic(sheet, e.id), e.patch, now);
+      refreshSummaries(sheet, entries.map((e) => e.id));
+      propagate(sheet, seedsOf(entries));
+    },
+  );
+}
+
+/** Moves a task by whole days in the Gantt chart; a summary task takes its sub-tasks along, and tasks that wait for it are pushed later when they would start too early. */
+export function shiftPlanned(sheetId: string, topicId: string, deltaDays: number): Command {
+  return sheetEdit(
+    'Move task',
+    sheetId,
+    (sheet) => planScopes(sheet, [topicId]),
+    (sheet) => {
+      shiftPlan(getTopic(sheet, topicId), deltaDays);
+      refreshSummaries(sheet, [topicId]);
+      propagate(sheet, [topicId]);
+    },
+  );
+}
+
+/** Turns a planned task back into a plain topic; tasks that waited for it lose that link. */
+export function removePlan(sheetId: string, topicId: string): Command {
+  const dependents = (sheet: Sheet): string[] => {
+    const ids: string[] = [];
+    walk(sheet.rootTopic, (t) => {
+      if (predecessorsOf(t).some((d) => d.id === topicId)) ids.push(t.id);
+    });
+    return ids;
+  };
+  return sheetEdit(
+    'Remove task',
+    sheetId,
+    (sheet) => planScopes(sheet, [topicId, ...dependents(sheet)]),
+    (sheet) => {
+      for (const id of dependents(sheet)) {
+        const t = getTopic(sheet, id);
+        applyPlan(t, { predecessors: predecessorsOf(t).filter((d) => d.id !== topicId) });
+      }
+      delete findTopic(sheet, topicId)!.task;
+      refreshSummaries(sheet, [topicId]);
+    },
+  );
 }
 
 /**
