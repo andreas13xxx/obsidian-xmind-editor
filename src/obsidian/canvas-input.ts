@@ -5,6 +5,9 @@ export type Hit =
   | { kind: 'fold'; id: string }
   | { kind: 'indicator'; id: string; indicator: string }
   | { kind: 'relationship'; id: string }
+  | { kind: 'zone'; id: string }
+  | { kind: 'zone-fold'; id: string }
+  | { kind: 'zone-grip'; id: string }
   | { kind: 'boundary'; id: string; ownerId: string }
   | { kind: 'summary'; id: string }
   | { kind: 'legend' }
@@ -22,6 +25,12 @@ export function hitFromTarget(target: EventTarget | null): Hit {
   if (topic) return { kind: 'topic', id: topic.getAttribute('data-topic-id') ?? '' };
   const rel = el.closest('[data-rel-id]');
   if (rel) return { kind: 'relationship', id: rel.getAttribute('data-rel-id') ?? '' };
+  const zf = el.closest('[data-zone-fold]');
+  if (zf) return { kind: 'zone-fold', id: zf.getAttribute('data-zone-fold') ?? '' };
+  const zg = el.closest('[data-zone-grip]');
+  if (zg) return { kind: 'zone-grip', id: zg.getAttribute('data-zone-grip') ?? '' };
+  const z = el.closest('[data-zone-id]');
+  if (z) return { kind: 'zone', id: z.getAttribute('data-zone-id') ?? '' };
   const b = el.closest('[data-boundary-id]');
   if (b) return { kind: 'boundary', id: b.getAttribute('data-boundary-id') ?? '', ownerId: b.getAttribute('data-owner-id') ?? '' };
   const s = el.closest('[data-summary-id]');

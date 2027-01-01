@@ -47,7 +47,7 @@ export interface TextLine {
   size: number;
 }
 
-export type IndicatorSpec = { kind: 'note' | 'link' | 'attachment' | 'topic-link'; title: string };
+export type IndicatorSpec = { kind: 'note' | 'link' | 'attachment' | 'topic-link' | 'audio'; title: string };
 
 export interface ContentLayout {
   width: number;
@@ -241,6 +241,9 @@ export function indicatorsOf(topic: Topic): IndicatorSpec[] {
   else if (href.startsWith('xmind:#')) out.push({ kind: 'topic-link', title: href });
   else if (href) out.push({ kind: 'link', title: href });
   if (topic.notes && ((topic.notes.plain ?? '').trim() || (topic.notes.html ?? '').trim())) out.push({ kind: 'note', title: (topic.notes.plain ?? '').slice(0, 200) });
+  // an audio note (XMind 27): extension `org.xmind.ui.audionotes` with the recording in `resources`
+  const audio = (topic.extra.extensions as Array<{ provider?: unknown; resources?: unknown }> | undefined)?.find((e) => e?.provider === 'org.xmind.ui.audionotes');
+  if (audio) out.push({ kind: 'audio', title: Array.isArray(audio.resources) ? String(audio.resources[0] ?? '') : '' });
   return out;
 }
 

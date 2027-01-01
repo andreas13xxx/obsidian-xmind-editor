@@ -266,7 +266,7 @@ export function markerIcon(markerId: string): Icon {
 
 const stroke = (color: string, w = 1.3): Attr => ({ fill: 'none', stroke: color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
 
-export type IndicatorKind = 'note' | 'link' | 'attachment' | 'topic-link';
+export type IndicatorKind = 'note' | 'link' | 'attachment' | 'topic-link' | 'audio';
 
 /** Indicator glyphs; `color` is a literal colour or `var(...)` (applied via style on the group). */
 export function indicatorIcon(kind: IndicatorKind): Icon {
@@ -278,6 +278,8 @@ export function indicatorIcon(kind: IndicatorKind): Icon {
       return { title: 'Link', shapes: [path('M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.4-2.4a2.6 2.6 0 0 0-3.7-3.7l-.8.8', stroke(c)), path('M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.1 9.2a2.6 2.6 0 0 0 3.7 3.7l.8-.8', stroke(c))] };
     case 'topic-link':
       return { title: 'Topic link', shapes: [path('M3 8h9M8.6 4.6L12 8l-3.4 3.4', stroke(c, 1.5))] };
+    case 'audio':
+      return { title: 'Audio note', shapes: [{ t: 'rect', a: { x: 5.8, y: 1.8, width: 4.4, height: 7.4, rx: 2.2, ...stroke(c) } }, path('M3.6 7.6a4.4 4.4 0 0 0 8.8 0M8 12v2.2', stroke(c))] };
     case 'attachment':
       return { title: 'Attachment', shapes: [path('M11.6 7.2L7.2 11.6a2.5 2.5 0 0 1-3.6-3.6l5-5a1.7 1.7 0 0 1 2.4 2.4L6.2 10.4a.8.8 0 0 1-1.2-1.2l4-4', stroke(c))] };
   }

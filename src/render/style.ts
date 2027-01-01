@@ -772,7 +772,7 @@ export function resolveTopicStyle(_wb: Workbook, sheet: Sheet, topic: Topic, rol
 }
 
 /** Style for relationship / boundary / summary lines (theme role < object style). */
-export function resolveLineStyle(env: StyleEnv, themeKey: 'relationship' | 'boundary' | 'summary', own: StyleProps | undefined): StyleProps {
+export function resolveLineStyle(env: StyleEnv, themeKey: 'relationship' | 'boundary' | 'summary' | 'zone', own: StyleProps | undefined): StyleProps {
   const themed = env.theme?.roles[themeKey]?.properties;
   return { ...(themed ? {} : OBJECT_DEFAULTS[themeKey]), ...(themed ?? {}), ...Object.fromEntries(Object.entries(own ?? {}).filter(([, v]) => isSet(v))) };
 }
@@ -781,7 +781,8 @@ export function resolveLineStyle(env: StyleEnv, themeKey: 'relationship' | 'boun
 export const XMIND_TEAL = '#00897b';
 
 /** How XMind 27 draws relationships, boundaries and summaries when the theme says nothing about them (Beziehungen-Test.xmind). */
-const OBJECT_DEFAULTS: Record<'relationship' | 'boundary' | 'summary', StyleProps> = {
+const OBJECT_DEFAULTS: Record<'relationship' | 'boundary' | 'summary' | 'zone', StyleProps> = {
+  zone: { 'svg:fill': '#ffffff', 'border-line-color': XMIND_TEAL, 'border-line-width': '2pt', 'fo:color': '#ffffff' },
   relationship: { 'line-color': XMIND_TEAL, 'line-pattern': 'dash', 'line-width': '2pt', 'arrow-end-class': 'org.xmind.arrowShape.triangle', 'shape-class': 'org.xmind.relationshipShape.curved' },
   boundary: { 'line-color': XMIND_TEAL, 'line-pattern': 'dash', 'line-width': '1.5pt', 'svg:fill': XMIND_TEAL, 'svg:opacity': '0.2', 'shape-class': 'org.xmind.boundaryShape.roundedRect' },
   summary: { 'line-color': XMIND_TEAL, 'line-width': '1.5pt', 'shape-class': 'org.xmind.summaryShape.round' },
