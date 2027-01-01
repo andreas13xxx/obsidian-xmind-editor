@@ -413,10 +413,10 @@ export class MindMapView extends FileView {
   }
 
   private teardownSession(): void {
+    this.stopAudio();
     this.brainstorm?.close();
     this.brainstorm = undefined;
     // Detach first: the close callbacks of a stale editor must not touch the new session.
-    this.stopAudio();
     const editor = this.editor;
     this.editor = undefined;
     editor?.close();
@@ -1009,10 +1009,10 @@ export class MindMapView extends FileView {
   }
 
   private switchSheet(id: string): void {
+    this.stopAudio();
     if (!this.wb || id === this.sheetId || !this.wb.sheets.some((s) => s.id === id)) return;
     this.editor?.close();
     this.selection.clear();
-    this.stopAudio();
     this.objectSel = undefined;
     this.sheetId = id;
     this.wb.activeSheetId = id;
@@ -1628,6 +1628,8 @@ export class MindMapView extends FileView {
     let frame: { x: number; y: number; width: number; height: number };
     if (picked.length) {
       const rects = picked.flatMap((id) => subtree(id)).flatMap((id) => layout.topics.get(id)?.rect ?? []);
+      // a picked topic that is hidden (inside a folded zone) has no box
+      if (!rects.length) return;
       const x1 = Math.min(...rects.map((r) => r.x));
       const y1 = Math.min(...rects.map((r) => r.y));
       const x2 = Math.max(...rects.map((r) => r.x + r.width));
@@ -1674,8 +1676,6 @@ export class MindMapView extends FileView {
       ghost.appendChild(legend.cloneNode(true));
       this.svg.appendChild(ghost);
       legend.classList.add('mw-drag-source');
-      // a picked topic that is hidden (inside a folded zone) has no box
-      if (!rects.length) return;
       this.drag = { ids: [], ghost, originals: [legend], drop: undefined, targetEl: undefined, dx: 0, dy: 0, legend: { x: this.layout.legend.x, y: this.layout.legend.y } };
       return;
     }
