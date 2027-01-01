@@ -29,6 +29,8 @@ export {
   updateRelationship,
   addBoundary,
   addZone,
+  adoptInZones,
+  compositeCommand,
   resizeZone,
   setZoneFolded,
   moveZone,

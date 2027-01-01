@@ -176,4 +176,23 @@ describe('zones: frames, layers', () => {
     expect(s.zones[0]!.extra).toMatchObject({ position: { x: -20, y: -30 }, size: { width: 300, height: 200 } });
     expect(s.zones[0]!.extra).not.toHaveProperty('autoFitContent');
   });
+
+  it('ignores an item that is no longer a floating topic (moved into a branch)', () => {
+    const { wb, s } = withFloating();
+    const stack = createCommandStack(wb);
+    stack.execute(addZone(s.id, { frame: { x: 0, y: -300, width: 400, height: 200 }, items: ['f1', 'f2'] }));
+    const [moved] = s.rootTopic.children.detached.splice(0, 1);
+    s.rootTopic.children.attached.push(moved!);
+    expect(zoneMembers(s, s.zones[0]!.id).topics).toEqual(['f2']);
+  });
+
+  it('leaves a zone without a frame alone when a topic is adopted elsewhere', () => {
+    const { wb, s } = withFloating();
+    const stack = createCommandStack(wb);
+    stack.execute(addZone(s.id, { frame: { x: 0, y: -300, width: 400, height: 200 } }));
+    s.zones.push({ id: 'nofr', extra: { items: ['f1'] } });
+    stack.execute(adoptInZones(s.id, ['f1']));
+    expect(s.zones[1]!.extra.items).toEqual(['f1']);
+    expect(s.zones[0]!.extra.items).toEqual(['f1']);
+  });
 });

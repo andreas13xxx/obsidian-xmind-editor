@@ -58,6 +58,8 @@ import {
   neighbor,
   readWorkbook,
   addZone,
+  adoptInZones,
+  compositeCommand,
   removeBoundary,
   removeZone,
   resizeZone,
@@ -411,6 +413,7 @@ export class MindMapView extends FileView {
     this.brainstorm?.close();
     this.brainstorm = undefined;
     // Detach first: the close callbacks of a stale editor must not touch the new session.
+    this.stopAudio();
     const editor = this.editor;
     this.editor = undefined;
     editor?.close();
@@ -1006,6 +1009,7 @@ export class MindMapView extends FileView {
     if (!this.wb || id === this.sheetId || !this.wb.sheets.some((s) => s.id === id)) return;
     this.editor?.close();
     this.selection.clear();
+    this.stopAudio();
     this.objectSel = undefined;
     this.sheetId = id;
     this.wb.activeSheetId = id;
@@ -1568,12 +1572,9 @@ export class MindMapView extends FileView {
       const c = this.viewport.toSheet(at?.x ?? this.canvas.clientWidth / 2, at?.y ?? this.canvas.clientHeight / 2);
       frame = { x: c.x - 160, y: c.y - 100, width: 320, height: 200 };
     }
-    const inside = sheet.zones.filter((z) => {
-      const r = zoneRect(z);
-      return !!r && r.x >= frame.x && r.y >= frame.y && r.x + r.width <= frame.x + frame.width && r.y + r.height <= frame.y + frame.height;
-    });
-    const items = [...picked, ...inside.map((z) => z.id)];
-    new PromptModal(this.app, t('zone.heading'), t('zone.default'), (v) => this.exec(() => addZone(this.sheetId, { title: v.trim(), frame, items }))).open();
+    // zones that lie inside the new one belong to it by where they lie; only topics go into `items`
+    const items = picked;
+    new PromptModal(this.app, t('zone.heading'), t('zone.default'), (v) => this.exec(() => compositeCommand('Add zone', [addZone(this.sheetId, { title: v.trim(), frame, items }), adoptInZones(this.sheetId, items)]))).open();
   }
 
   private deleteObject(o: ObjectSelection): void {
@@ -1608,6 +1609,8 @@ export class MindMapView extends FileView {
       ghost.appendChild(legend.cloneNode(true));
       this.svg.appendChild(ghost);
       legend.classList.add('mw-drag-source');
+      // a picked topic that is hidden (inside a folded zone) has no box
+      if (!rects.length) return;
       this.drag = { ids: [], ghost, originals: [legend], drop: undefined, targetEl: undefined, dx: 0, dy: 0, legend: { x: this.layout.legend.x, y: this.layout.legend.y } };
       return;
     }

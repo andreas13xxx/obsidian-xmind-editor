@@ -183,15 +183,19 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
 
   const r = ctx.result;
   // a folded zone hides the topics inside it (and what hangs on them), like a folded branch does
-  const hidden = hiddenByZones(sheet);
+  // zones as drawn (one that fits its content is drawn from its topics) decide which zones lie inside a folded one
+  const placedZones = placeZones(sheet, r.topics);
+  const hidden = hiddenByZones(sheet, new Map(placedZones.map((z) => [z.id, z.rect])));
   if (hidden.topics.size) {
     const gone = new Set(hidden.topics);
     for (let more = true; more; ) {
       more = false;
-      for (const [id, t] of r.topics) if (!gone.has(id) && t.parentId && gone.has(t.parentId)) {
+      for (const [id, t] of r.topics) {
+        if (!gone.has(id) && t.parentId && gone.has(t.parentId)) {
           gone.add(id);
           more = true;
         }
+      }
     }
     for (const id of gone) r.topics.delete(id);
     r.connectors = r.connectors.filter((c) => !gone.has(c.fromId) && !gone.has(c.toId));
@@ -203,7 +207,7 @@ function layoutOnce(sheet: Sheet, options: LayoutOptions, fixed?: Map<string, nu
     for (const p of s.bracket) rects.push({ x: p.x, y: p.y, width: 0, height: 0 });
   }
   for (const g of r.grids) rects.push(g.rect);
-  const zones = placeZones(sheet, r.topics).filter((z) => !hidden.zones.has(z.id));
+  const zones = placedZones.filter((z) => !hidden.zones.has(z.id));
   if (zones.length) {
     r.zones = zones;
     // a folded zone is only its title bar

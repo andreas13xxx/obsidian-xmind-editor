@@ -60,6 +60,11 @@ function getZone(sheet: Sheet, id: string): Zone {
   return z;
 }
 
+/** A floating topic of the sheet (a zone's `items` may still name a topic that was moved into a branch or deleted). */
+export function isFloating(sheet: Sheet, id: string): boolean {
+  return sheet.rootTopic.children.detached.some((t) => t.id === id);
+}
+
 /** Where a zone lies: `frames` (as drawn, for zones that fit their content) wins over the stored position and size. */
 function frameOf(z: Zone, frames?: ReadonlyMap<string, ZoneFrame>): ZoneFrame | undefined {
   const f = frames?.get(z.id);
@@ -85,7 +90,7 @@ export function zoneMembers(sheet: Sheet, zoneId: string, frames?: ReadonlyMap<s
       })
     : [];
   const topics = new Set<string>();
-  for (const z of [zone, ...inside]) for (const id of (z.extra.items as string[] | undefined) ?? []) if (findTopic(sheet, id)) topics.add(id);
+  for (const z of [zone, ...inside]) for (const id of (z.extra.items as string[] | undefined) ?? []) if (isFloating(sheet, id)) topics.add(id);
   return { topics: [...topics], zones: inside.map((z) => z.id) };
 }
 
@@ -108,7 +113,7 @@ export function addZone(sheetId: string, opts: { title?: string; frame: ZoneFram
     if (opts.title) extra.title = opts.title;
     extra.position = { x: round(f.x), y: round(f.y) };
     extra.size = { width: Math.max(40, round(f.width)), height: Math.max(40, round(f.height)) };
-    extra.items = (opts.items ?? []).filter((i) => !!findTopic(sheet, i));
+    extra.items = (opts.items ?? []).filter((i) => isFloating(sheet, i));
     sheet.zones.push({ id, extra });
     addToLayers(sheet, id);
   });
@@ -195,7 +200,8 @@ export function adoptInZones(sheetId: string, topicIds: readonly string[], frame
       const inner = sheet.zones.filter((z) => z.extra.folded !== true && holds(z.id)).sort((a, b) => area(a.id) - area(b.id))[0];
       for (const z of sheet.zones) {
         const items = z.extra.items as string[] | undefined;
-        if (items?.includes(id) && z !== inner && z.extra.folded !== true) z.extra.items = items.filter((i) => i !== id);
+        // a zone without a frame is left alone: it cannot say where its topics are
+        if (items?.includes(id) && z !== inner && z.extra.folded !== true && box.has(z.id)) z.extra.items = items.filter((i) => i !== id);
       }
       if (inner && !((inner.extra.items as string[] | undefined) ?? []).includes(id)) inner.extra.items = [...((inner.extra.items as string[] | undefined) ?? []), id];
     }

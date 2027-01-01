@@ -1,5 +1,6 @@
 import type { Sheet, Zone } from '../model/types';
 import { zoneMembers } from '../model/ops/zones';
+import type { ZoneFrame } from '../model/ops/zones';
 import type { PlacedTopic, PlacedZone, Rect } from './types';
 
 /** Height of the title bar above a zone's frame. */
@@ -46,7 +47,7 @@ export function placeZones(sheet: Sheet, topics: ReadonlyMap<string, PlacedTopic
   for (const z of out) {
     const src = sheet.zones.find((x) => x.id === z.id)!;
     if (src.extra.autoFitContent !== true || z.folded) continue;
-    const rects = ((src.extra.items as string[] | undefined) ?? []).flatMap(subtree);
+    const rects = ((src.extra.items as string[] | undefined) ?? []).filter((id) => sheet.rootTopic.children.detached.some((t) => t.id === id)).flatMap(subtree);
     if (!rects.length) continue;
     const x1 = Math.min(...rects.map((r) => r.x));
     const y1 = Math.min(...rects.map((r) => r.y));
@@ -58,12 +59,12 @@ export function placeZones(sheet: Sheet, topics: ReadonlyMap<string, PlacedTopic
 }
 
 /** What a folded zone hides: the floating topics and the zones inside it (and inside those). */
-export function hiddenByZones(sheet: Sheet): { topics: Set<string>; zones: Set<string> } {
+export function hiddenByZones(sheet: Sheet, frames?: ReadonlyMap<string, ZoneFrame>): { topics: Set<string>; zones: Set<string> } {
   const topics = new Set<string>();
   const zones = new Set<string>();
   for (const z of sheet.zones) {
     if (z.extra.folded !== true) continue;
-    const m = zoneMembers(sheet, z.id);
+    const m = zoneMembers(sheet, z.id, frames);
     m.topics.forEach((t) => topics.add(t));
     m.zones.forEach((x) => zones.add(x));
   }
