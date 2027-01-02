@@ -25,12 +25,16 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Check tag, manifest and versions.json
-        run: node scripts/check-release.mjs --tag "${GITHUB_REF_NAME}"
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/check-release.mjs --tag "${TAG}"
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - name: Check the release files
-        run: node scripts/check-release.mjs --tag "${GITHUB_REF_NAME}" --built
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/check-release.mjs --tag "${TAG}" --built
       - name: Attest the build provenance of the release files
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
@@ -38,11 +42,16 @@ jobs:
             main.js
             manifest.json
             styles.css
-      - name: Create the GitHub release
+      - name: Create the GitHub release, or add the files to the one release-please made
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" main.js manifest.json styles.css \
-            --title "${GITHUB_REF_NAME}" \
-            --generate-notes \
-            --verify-tag
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" main.js manifest.json styles.css --clobber
+          else
+            gh release create "${TAG}" main.js manifest.json styles.css \
+              --title "${TAG}" \
+              --generate-notes \
+              --verify-tag
+          fi
