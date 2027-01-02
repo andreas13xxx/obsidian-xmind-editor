@@ -1585,7 +1585,7 @@ export class MindMapView extends FileView {
         if (!target || svg.contains(target)) continue;
         const copy = target.cloneNode(true) as Element;
         copy.removeAttribute('id');
-        const g = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const g = createSvg('g');
         const tf = use.getAttribute('transform');
         if (tf) g.setAttribute('transform', tf);
         const x = use.getAttribute('x');
@@ -1594,7 +1594,7 @@ export class MindMapView extends FileView {
         g.appendChild(copy);
         use.replaceWith(g);
       }
-      const title = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'title');
+      const title = createSvg('title');
       title.textContent = latex;
       svg.prepend(title);
       const text = new XMLSerializer().serializeToString(svg).replace(/currentColor/g, '#000000');
